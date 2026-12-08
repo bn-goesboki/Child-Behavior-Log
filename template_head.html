@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Behavior Log</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#2563eb">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Cpath d='M28 52l14 14 30-32' stroke='white' stroke-width='10' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--border:#e3e6ea;--text:#111827;--sub:#4b5563;--faint:#6b7280;--accent:#2563eb;--accent-soft:#eff6ff;--input:#fff;--input-border:#d1d5db;
+--ok:#15803d;--ok-soft:#dcfce7;--mild:#a16207;--mild-soft:#fef9c3;--mod:#c2410c;--mod-soft:#ffedd5;--sev:#b91c1c;--sev-soft:#fee2e2;--warn:#b45309;--warn-soft:#fef3c7;--bad:#b91c1c;--bad-soft:#fee2e2;--muted-soft:#f3f4f6;--wk:#6d28d9;--wk-soft:#f3f0ff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--surface:#171a21;--border:#2a2f3a;--text:#f3f4f6;--sub:#c2c7d0;--faint:#8b93a1;--accent:#60a5fa;--accent-soft:#172554;--input:#0f1115;--input-border:#374151;
+--ok:#4ade80;--ok-soft:#14532d;--mild:#fde047;--mild-soft:#422006;--mod:#fb923c;--mod-soft:#431407;--sev:#f87171;--sev-soft:#450a0a;--warn:#fbbf24;--warn-soft:#451a03;--bad:#f87171;--bad-soft:#450a0a;--muted-soft:#1f2937;--wk:#c4b5fd;--wk-soft:#2e1065}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+header{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--border)}
+.bar{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px}
+.bar h1{font-size:17px;margin:0;font-weight:650}
+.status{margin-left:auto;font-size:13px;color:var(--faint)}
+.tabs{max-width:860px;margin:0 auto;padding:0 8px;display:flex;gap:2px;overflow-x:auto}
+.tabs button{border:0;background:none;color:var(--sub);padding:10px 12px;font:inherit;font-weight:550;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.tabs .count{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:999px;background:var(--warn-soft);color:var(--warn);font-size:11px;font-weight:700;text-align:center}
+main{max-width:860px;margin:0 auto;padding:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px;font-weight:650;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card h2 .right{margin-left:auto;font-weight:400;font-size:13px;color:var(--faint)}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grow{flex:1}
+.muted{color:var(--faint);font-size:13px}
+.btn{font:inherit;font-size:14px;padding:7px 14px;border-radius:8px;border:1px solid var(--input-border);background:var(--surface);color:var(--text);cursor:pointer}
+.btn:hover{background:var(--muted-soft)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{color:var(--bad)}
+.btn.sm{padding:3px 9px;font-size:13px}
+.btn.link{border:0;background:none;color:var(--accent);padding:0 4px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,textarea,select{font:inherit;color:var(--text);background:var(--input);border:1px solid var(--input-border);border-radius:8px;padding:7px 10px}
+textarea{width:100%;resize:vertical;min-height:38px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+label.field,div.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--sub)}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--muted-soft);color:var(--sub);white-space:nowrap}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}.badge.mild{background:var(--mild-soft);color:var(--mild)}.badge.mod{background:var(--mod-soft);color:var(--mod)}.badge.sev{background:var(--sev-soft);color:var(--sev)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}.badge.bad{background:var(--bad-soft);color:var(--bad)}.badge.wk{background:var(--wk-soft);color:var(--wk)}.badge.info{background:var(--accent-soft);color:var(--accent)}
+.badge.human{outline:2px solid var(--accent);outline-offset:-1px}
+.chip{font:inherit;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--input-border);background:var(--surface);color:var(--sub);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.block{display:grid;grid-template-columns:150px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--border)}
+.block:first-of-type{border-top:0}
+.block .name{font-size:14px;font-weight:550;padding-top:8px}
+.codes{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;align-items:center}
+.vars{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.act{display:grid;grid-template-columns:1.2fr 1fr .7fr 2fr auto;gap:8px;align-items:start;padding:8px 0;border-top:1px solid var(--border)}
+.act:first-of-type{border-top:0}
+.goal{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center}
+.goal>.badge{justify-self:end}
+.dots{display:flex;gap:4px}
+.dot{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font-size:12px;font-weight:700}
+.dot.ok{background:var(--ok-soft);color:var(--ok)}.dot.mild{background:var(--mild-soft);color:var(--mild)}.dot.mod{background:var(--mod-soft);color:var(--mod)}.dot.sev{background:var(--sev-soft);color:var(--sev)}.dot.e{border:1px dashed var(--input-border)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;font-weight:600;color:var(--faint);padding:6px 8px;border-bottom:1px solid var(--border)}
+td{padding:8px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--muted-soft)}
+tr.detail td{background:var(--muted-soft);padding:12px 16px}
+.meter{height:8px;width:90px;background:var(--muted-soft);border-radius:4px;overflow:hidden}
+.meter>i{display:block;height:100%}
+.banner{background:var(--accent-soft);color:var(--text);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:20;padding:16px;overflow:auto}
+.modal .card{width:100%;max-width:420px}
+.modal .card.wide{max-width:640px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;max-width:90vw}
+details summary{cursor:pointer;color:var(--sub);font-size:13px;margin-top:6px}
+.ref{font-size:13px;color:var(--sub);margin:4px 0}
+.sevpick{display:flex;gap:4px;flex-wrap:wrap}
+.sevpick button{font:inherit;font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid var(--input-border);background:var(--surface);color:var(--sub);cursor:pointer}
+.sevpick button[aria-pressed=true].ok{background:var(--ok-soft);color:var(--ok);border-color:var(--ok)}.sevpick button[aria-pressed=true].mild{background:var(--mild-soft);color:var(--mild);border-color:var(--mild)}
+.sevpick button[aria-pressed=true].mod{background:var(--mod-soft);color:var(--mod);border-color:var(--mod)}.sevpick button[aria-pressed=true].sev{background:var(--sev-soft);color:var(--sev);border-color:var(--sev)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
+.kv b{font-weight:600;color:var(--sub)}
+@media (max-width:600px){.block{grid-template-columns:1fr}.block .name{padding-top:0}.act{grid-template-columns:1fr 1fr}}
+.print-only{display:none}
+@media print{header,main>*:not(.print-only),.toast,.modal{display:none!important}.print-only{display:block}body{background:#fff;color:#000;font-size:12pt}.print-only table{width:100%;border-collapse:collapse}.print-only th,.print-only td{border:1px solid #999;padding:4px 6px;text-align:left}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<noscript>This app needs JavaScript.</noscript>
+<div id="loadfail" hidden class="banner" role="alert">The app's libraries did not load (no internet, or a blocked or altered download). Your data is untouched in this browser. Reconnect and reload.</div>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js" integrity="sha384-/AfDwVDXNopzPvhxMPQ11y1OCpR6mVkWx47qzSwIiquvxkcMkZddEzDNtIOtfCpk" crossorigin="anonymous"></script>
+<script>if(location.protocol==="https:"){var l=document.createElement("link");l.rel="manifest";l.href="manifest.webmanifest";document.head.appendChild(l);}if(window.top!==window.self){document.documentElement.innerHTML="";window.top.location=window.self.location;}window.addEventListener("load",function(){if(!window.React||!window.ReactDOM||!window.Recharts)document.getElementById("loadfail").hidden=false;});</script>
+<script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js" integrity="sha384-d1XH4LhwLW8j0l6VXMP8yJabdGY9ZqtZk7k7PaPk5NoUCcZ/hDkL5aaKioKQbcZg" crossorigin="anonymous"></script>

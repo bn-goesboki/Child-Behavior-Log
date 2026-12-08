@@ -1,0 +1,109 @@
+// Two isolated browser contexts ("two computers") sync through an in-memory mock of Supabase's auth + REST endpoints.
+const puppeteer = require('puppeteer-core'); const fs = require('fs'); const crypto = require('crypto');
+const M = '/tmp/pt/node_modules/';
+const MAP = { 'react@18.3.1/umd/react.production.min.js': M+'react/umd/react.production.min.js', 'react-dom@18.3.1/umd/react-dom.production.min.js': M+'react-dom/umd/react-dom.production.min.js', 'prop-types@15.8.1/prop-types.min.js': M+'prop-types/prop-types.min.js', 'recharts@2.12.7/umd/Recharts.js': M+'recharts/umd/Recharts.js' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clickText = (p, sel, text) => p.evaluate((sel, text) => { const b = [...document.querySelectorAll(sel)].find(x => x.textContent.trim().startsWith(text)); if (!b) throw new Error('no ' + text); b.click(); }, sel, text);
+const setDate = (p, ds) => p.evaluate(ds => { const i = document.querySelector('input[type=date]'); const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(i, ds); i.dispatchEvent(new Event('input', { bubbles: true })); }, ds);
+const setVal = (p, sel, v) => p.evaluate((sel, v) => { const i = document.querySelector(sel); const s = Object.getOwnPropertyDescriptor(i.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set; s.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); }, sel, v);
+
+// ── mock backend
+const DB = { users: {}, tokens: {}, vaults: {}, members: [], days: {}, settings: {}, log: [] };
+const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+const json = (r, status, body) => r.respond({ status, headers: H, contentType: 'application/json', body: JSON.stringify(body) });
+const uid = () => crypto.randomUUID();
+function session(u) { const t = uid(), rt = uid(); DB.tokens[t] = u.id; DB.tokens['r:' + rt] = u.id; return { access_token: t, refresh_token: rt, expires_in: 3600, token_type: 'bearer', user: { id: u.id, email: u.email } }; }
+function auth(r) { const a = r.headers()['authorization'] || ''; return DB.tokens[a.replace('Bearer ', '')] || null; }
+function mock(r) {
+  const u = new URL(r.url()); const path = u.pathname; const body = r.postData() ? JSON.parse(r.postData()) : null;
+  DB.log.push(r.method() + ' ' + path + u.search + (body ? ' ' + JSON.stringify(body).slice(0, 120) : ''));
+  if (r.method() === 'OPTIONS') return r.respond({ status: 204, headers: H });
+  if (r.headers()['apikey'] !== 'anon-test-key') return json(r, 401, { message: 'No API key found in request' });
+  if (path === '/auth/v1/signup') { if (DB.users[body.email]) return json(r, 422, { msg: 'User already registered' }); const usr = { id: uid(), email: body.email, pw: body.password }; DB.users[body.email] = usr; return json(r, 200, session(usr)); }
+  if (path === '/auth/v1/token') {
+    if (u.searchParams.get('grant_type') === 'password') { const usr = DB.users[body.email]; if (!usr || usr.pw !== body.password) return json(r, 400, { error_description: 'Invalid login credentials' }); return json(r, 200, session(usr)); }
+    const id = DB.tokens['r:' + body.refresh_token]; if (!id) return json(r, 400, { error_description: 'Invalid Refresh Token' }); delete DB.tokens['r:' + body.refresh_token]; const usr = Object.values(DB.users).find(x => x.id === id); return json(r, 200, session(usr));
+  }
+  if (path === '/auth/v1/logout') return r.respond({ status: 204, headers: H });
+  const me = auth(r); if (!me) return json(r, 401, { message: 'JWT missing' });
+  const isMember = v => DB.members.some(m => m.vault_id === v && m.user_id === me);
+  if (path === '/rest/v1/rpc/my_vaults') return json(r, 200, DB.members.filter(m => m.user_id === me).map(m => { const v = DB.vaults[m.vault_id]; return { id: v.id, name: v.name, salt: v.salt, check_blob: v.check_blob, join_code: m.role === 'owner' ? v.join_code : null, role: m.role }; }));
+  if (path === '/rest/v1/rpc/create_vault') { const v = { id: uid(), name: body.p_name, salt: body.p_salt, check_blob: body.p_check, join_code: crypto.randomBytes(6).toString('hex'), created_by: me }; DB.vaults[v.id] = v; DB.members.push({ vault_id: v.id, user_id: me, role: 'owner' }); return json(r, 200, [{ id: v.id, join_code: v.join_code }]); }
+  if (path === '/rest/v1/rpc/join_vault') { const v = Object.values(DB.vaults).find(x => x.join_code === body.p_code); if (!v) return json(r, 400, { message: 'no shared log has that code' }); if (!isMember(v.id)) DB.members.push({ vault_id: v.id, user_id: me, role: 'editor' }); return json(r, 200, v.id); }
+  const vq = (u.searchParams.get('vault_id') || '').replace('eq.', '');
+  if (path === '/rest/v1/days' || path === '/rest/v1/vault_settings') {
+    const store = path.endsWith('days') ? DB.days : DB.settings;
+    if (r.method() === 'GET') {
+      if (!isMember(vq)) return json(r, 200, []);   // RLS: invisible, not an error
+      const gt = (u.searchParams.get('updated_at') || '').replace('gt.', '');
+      let rows = Object.values(store).filter(x => x.vault_id === vq && (!gt || Date.parse(x.updated_at) > Date.parse(decodeURIComponent(gt))));
+      rows.sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at));
+      return json(r, 200, rows.map(x => ({ ...x, updated_at: new Date(x.updated_at).toISOString().replace('Z', '+00:00') })));
+    }
+    for (const row of body) { if (!isMember(row.vault_id) || row.updated_by !== me) return json(r, 401, { message: 'new row violates row-level security policy' }); store[row.vault_id + '|' + (row.ds || 's')] = row; }
+    return r.respond({ status: 201, headers: H, body: '' });
+  }
+  return json(r, 404, { message: 'mock: no route ' + path });
+}
+
+async function page(browser, file) {
+  const ctx = await browser.createBrowserContext(); const p = await ctx.newPage(); await p.setViewport({ width: 900, height: 1100 });
+  const errs = []; p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); p.on('pageerror', e => errs.push('PAGEERR ' + e.message)); p.errs = errs;
+  await p.setRequestInterception(true);
+  p.on('request', r => { const u = r.url(); if (u.startsWith('https://unpkg.com/')) { const f = MAP[u.slice(18)]; return f ? r.respond({ status: 200, headers: H, contentType: 'application/javascript', body: fs.readFileSync(f) }) : r.abort(); } if (u.startsWith('https://testproj.supabase.co')) return mock(r); r.continue(); });
+  p.on('dialog', d => d.accept());
+  await p.goto('file://' + file); await sleep(1200); return p;
+}
+const settingsTab = async p => { await clickText(p, '.tabs button', 'Settings'); await sleep(400); };
+const setPassword = async (p, pw) => { await settingsTab(p); await clickText(p, 'button', 'Set password'); await sleep(300); const i = await p.$$('.modal input[type=password]'); await i[0].type(pw); await i[1].type(pw); await p.click('.modal button[type=submit]'); await sleep(2500); };
+const signUp = async (p, email) => { await setVal(p, 'input[type=email]', email); await setVal(p, 'input[placeholder="Account password"]', 'account-pass-123'); await clickText(p, 'button', 'Create account'); await sleep(1500); };
+const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].find(c => c.innerText.startsWith('Shared storage')).innerText.replace(/\n/g, ' | '));
+
+(async () => {
+  const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new', userDataDir: fs.mkdtempSync('/tmp/pt/prof-') });
+  const FILE = process.argv[2];
+  // ── Computer A: erase sample, set password, create account + shared log, write a note
+  const A = await page(b, FILE);
+  await settingsTab(A); await clickText(A, 'button', 'Erase all data'); await sleep(800);
+  await setPassword(A, 'shared-secret');
+  console.log('A before sign-in:', (await cardText(A)).slice(0, 160));
+  await signUp(A, 'teacher@example.com');
+  await setVal(A, 'input[placeholder^="Name for a new"]', 'Rhea test'); await clickText(A, 'button', 'Create'); await sleep(1500);
+  const txt = await cardText(A); const code = (txt.match(/Join code \| ([a-f0-9]{12})/) || [])[1]; console.log('A vault created, code:', code, '| badge:', await A.$$eval('header .badge', b => b.map(x => x.innerText).join(',')));
+  await clickText(A, '.tabs button', 'School'); await setDate(A, '2026-12-08'); await sleep(300);
+  await A.type('#b-ufli', 'Great start, no prompts'); await sleep(4500);   // 3 s debounce + push
+  console.log('A pushed days:', Object.keys(DB.days).length, 'settings rows:', Object.keys(DB.settings).length);
+  const stored = Object.values(DB.days)[0]; console.log('server sees plaintext?', JSON.stringify(stored).includes('Great start'), '| blob keys:', Object.keys(stored.blob).join(','), '| updated_at:', stored.updated_at);
+  // ── Computer B: same password, join with code, expect the note to appear; sample data must be replaced
+  const B = await page(b, FILE);
+  await setPassword(B, 'shared-secret');
+  await signUp(B, 'parent@example.com');
+  await setVal(B, 'input[placeholder^="Join code"]', code); await clickText(B, 'button', 'Join'); await sleep(3000);
+  console.log('B card:', (await cardText(B)).slice(0, 200));
+  await clickText(B, '.tabs button', 'School'); await setDate(B, '2026-12-08'); await sleep(300);
+  console.log('B sees A note:', await B.$eval('#b-ufli', e => e.value), '| B sample banner gone:', !(await B.$('main .banner')), '| B day count:', await B.evaluate(() => Object.keys(JSON.parse(atob(JSON.parse(localStorage.getItem('behavior_log_v1')).data || '') || '{}').entries || {}).length).catch(() => 'enc'));
+  // ── B edits another day, A should receive it within the 60 s poll; force with focus event
+  await clickText(B, '.tabs button', 'Home'); await setDate(B, '2026-12-07'); await sleep(300); await B.type('#h-dinner', 'Calm dinner'); await sleep(4500);
+  await A.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2500);
+  await clickText(A, '.tabs button', 'Home'); await setDate(A, '2026-12-07'); await sleep(300);
+  console.log('A sees B note:', await A.$eval('#h-dinner', e => e.value));
+  // ── conflict: both edit same block offline-ish; newer wins
+  await setDate(A, '2026-12-06'); await sleep(200); await A.type('#h-dinner', 'A version'); await sleep(300);
+  await setDate(B, '2026-12-06'); await sleep(200); await B.type('#h-dinner', 'B version later'); await sleep(5000);
+  await A.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2500);
+  console.log('conflict A shows:', await A.$eval('#h-dinner', e => e.value), '| B shows:', await B.$eval('#h-dinner', e => e.value));
+  // ── wrong data password on a third device
+  const C = await page(b, FILE);
+  await setPassword(C, 'wrong-secret'); await setVal(C, 'input[type=email]', 'parent@example.com'); await setVal(C, 'input[placeholder="Account password"]', 'account-pass-123'); await clickText(C, 'button', 'Sign in'); await sleep(3000);
+  console.log('C wrong password:', (await cardText(C)).match(/Last sync \| [^|]*/)[0]);
+  // ── reload A: session resumes from refresh token, data still there, no re-pull of everything
+  const before = DB.log.length; await A.reload(); await sleep(1500); const pw = await A.$('.modal input'); await pw.type('shared-secret'); await A.click('.modal button[type=submit]'); await sleep(4000);
+  console.log('A after reload badges:', await A.$$eval('header .badge', b => b.map(x => x.innerText).join(',')), '| requests on reload:', DB.log.slice(before).map(l => l.split(' ').slice(0, 2).join(' ')).join('; '));
+  // ── settings sync: A renames a home block, B gets it
+  await settingsTab(A); await A.evaluate(() => { const inp = [...document.querySelectorAll('.card')].find(c => c.innerText.startsWith('Home routine blocks')).querySelector('tbody input'); const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(inp, 'Morning wake'); inp.dispatchEvent(new Event('input', { bubbles: true })); }); await sleep(4500);
+  await B.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2500); await clickText(B, '.tabs button', 'Home'); await sleep(300);
+  console.log('B first home block label:', await B.$eval('label[for=h-wakeup]', e => e.innerText));
+  console.log('local storage has account password or token in A?', await A.evaluate(() => { const d = localStorage.getItem('behavior_log_device_v1'); return { device: Object.keys(JSON.parse(d)), accountPw: Object.values(localStorage).join('').includes('account-pass') }; }));
+  console.log('errors A/B/C:', A.errs, B.errs, C.errs);
+  await b.close();
+})().catch(e => { console.log('FAIL', e); process.exit(1); });

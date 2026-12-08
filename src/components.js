@@ -1,0 +1,524 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// UI COMPONENTS — React without JSX (no build tool needed), like MHT
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const h = React.createElement;
+const { useState, useEffect, useMemo, useRef, useCallback } = React;
+
+const Badge = ({ kind, children, title, className }) => h('span', { className: 'badge ' + (kind || '') + ' ' + (className || ''), title }, children);
+const Card = ({ title, right, children, className }) => h('section', { className: 'card ' + (className || '') }, title && h('h2', null, title, right && h('span', { className: 'right' }, right)), children);
+const STATUS = { met: ['ok', 'Meeting goal'], notyet: ['bad', 'Not yet'], nodata: ['warn', 'Not enough data'] };
+const fmtTone = s => Number.isFinite(s) ? (s > 0 ? '+' : '') + s.toFixed(2) : '—';
+
+// ── Scored note chips (shown under every note box) ─────────────────────────
+function CodeChips({ r, onReview }) {
+  if (!r) return null;
+  const gs = Object.entries(r.goals);
+  return h('div', { className: 'codes', 'aria-label': 'How this note was scored' },
+    gs.map(([g, c]) => { const sv = severityOf(c.severity); return h(Badge, { key: g, kind: sv.kind, className: r.human ? 'human' : '', title: (c.prompts === null ? 'Prompts not stated' : c.prompts + ' prompt(s)') + ' · tone ' + fmtTone(r.score) },
+      (c.severity === 0 ? '✓ ' : '✕ ') + goalLabel(g) + (c.severity ? ' · ' + sv.label.toLowerCase() : '') + (c.prompts ? ' · ' + c.prompts + 'p' : '')); }),
+    r.review && h('button', { className: 'badge warn', style: { border: 0, cursor: 'pointer' }, onClick: onReview, title: r.why }, 'Needs review'),
+    !gs.length && (() => { const st = Scorer.sentiment(r.score); return h(Badge, { kind: st.kind, title: 'Overall tone of the words, no IEP goal named yet' + (r.review ? ' · counted as uncategorized until reviewed' : '') }, st.label); })(),
+    r.human && h(Badge, { kind: 'info', title: 'A person confirmed this' }, 'Confirmed'),
+    h('span', { className: 'muted', title: 'Reconciled tone of the note, −1 to +1' }, fmtTone(r.score)));
+}
+
+function VarInput({ def, value, onChange, ds }) {
+  const id = 'var-' + def.id;
+  const label = def.label + (def.unit ? ' (' + def.unit + ')' : '');
+  if (def.type === 'yesno') {
+    return h('div', { className: 'field' }, h('span', { className: 'muted' }, def.label),
+      h('div', { className: 'row' }, [true, false].map(v => h('button', { key: String(v), className: 'chip', 'aria-pressed': value === v, onClick: () => onChange(value === v ? null : v) }, v ? 'Yes' : 'No'))));
+  }
+  if (def.type === 'choice') {
+    return h('label', { className: 'field', htmlFor: id }, label,
+      h('select', { id, value: value ?? '', onChange: e => onChange(e.target.value || null) }, h('option', { value: '' }, '—'), def.options.map(o => h('option', { key: o }, o))));
+  }
+  if (def.type === 'time') return h('label', { className: 'field', htmlFor: id }, label, h('input', { id, type: 'time', value: value ?? '', onChange: e => onChange(e.target.value || null) }));
+  return h('label', { className: 'field', htmlFor: id }, label,
+    h('input', { id, key: ds + def.id, type: 'number', inputMode: 'decimal', min: def.min, max: def.max, step: 'any', defaultValue: value ?? '', onBlur: e => onChange(e.target.value) }));
+}
+
+
+// ── Error boundary: a render crash shows a message and a way to get the data out, never a blank page
+class ErrorBoundary extends React.Component {
+  constructor(p) { super(p); this.state = { err: null }; }
+  static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err) { try { console.error(err); } catch {} }
+  download() {
+    const raw = localStorage.getItem(Storage.KEY); if (!raw) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' })); a.download = 'behavior-log-recovery-' + todayStr() + '.json'; a.click();
+  }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return h('main', null, h('div', { className: 'card' }, h('h2', null, 'Something went wrong'),
+      h('p', null, 'The page hit an error it could not recover from. Your data is still saved in this browser.'),
+      h('p', { className: 'muted' }, String(this.state.err && this.state.err.message || this.state.err).slice(0, 300)),
+      h('div', { className: 'row' }, h('button', { className: 'btn primary', onClick: () => location.reload() }, 'Reload'),
+        h('button', { className: 'btn', onClick: () => this.download() }, 'Download saved data (as stored)'))));
+  }
+}
+
+// ── Edit history of a day: who changed what (last 20 edits, synced with the day)
+function HistoryLine({ e }) {
+  const hist = Array.isArray(e.hist) ? e.hist : [];
+  if (!hist.length) return null;
+  return h('details', { className: 'card', style: { fontSize: 13 } }, h('summary', null, 'History · ' + hist.length + ' edit' + (hist.length > 1 ? 's' : '') + ', last by ' + hist[hist.length - 1].by),
+    h('table', null, h('tbody', null, hist.slice().reverse().map((x, i) => h('tr', { key: i }, h('td', { style: { whiteSpace: 'nowrap' } }, new Date(x.at).toLocaleString()), h('td', null, x.by), h('td', { className: 'muted' }, x.f.join(', ')))))));
+}
+
+// ── Printable IEP summary: hidden on screen, the only thing shown when printing
+function PrintSummary({ settings, status, rows, review }) {
+  const last28 = rows.slice(-28), pctOf = k => { const v = last28.map(r => r[k]).filter(Number.isFinite); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+  const first = rows.length ? rows[0].ds : null, last = rows.length ? rows[rows.length - 1].ds : null;
+  return h('section', { className: 'print-only' },
+    h('h1', null, APP_NAME + ' · ' + settings.childName), h('p', null, 'IEP goal summary' + (first ? ', ' + fmtDate(first) + ' to ' + fmtDate(last) : '') + '. Printed ' + new Date().toLocaleDateString() + '. Scored from teacher and parent notes; a chance is met with ' + IEP_CRITERION.maxPrompts + ' or fewer adult prompts; a goal is met at ' + IEP_CRITERION.needed + ' of the last ' + IEP_CRITERION.window + ' chances.'),
+    h('table', null, h('thead', null, h('tr', null, h('th', null, 'Goal'), h('th', null, 'Status'), h('th', null, 'Last ' + IEP_CRITERION.window), h('th', null, 'Overall'), h('th', null, 'Last 4 weeks'), h('th', null, 'Chances'))),
+      h('tbody', null, status.map(g => h('tr', { key: g.id }, h('td', null, g.label), h('td', null, STATUS[g.status][1]), h('td', null, g.total ? g.hits + ' of ' + g.last.length : '—'), h('td', null, g.total ? g.rate + '%' : '—'), h('td', null, pctOf(g.id) === null ? '—' : pctOf(g.id) + '%'), h('td', null, g.total + ' on ' + g.days + ' days'))))),
+    h('p', null, 'Mood (all notes, 0–100), last 4 weeks: ' + (pctOf('mood') ?? '—') + '. School-day average of goals met, last 4 weeks: ' + (pctOf('overall') ?? '—') + '%. Notes awaiting a human decision: ' + review.length + '.'),
+    h('p', { className: 'muted' }, 'Severity scale 0 met, 1 mild, 2 moderate, 3 severe. Methods and references: Research tab of the app.'));
+}
+
+// ── Log ─────────────────────────────────────────────────────────────────────
+// One list of blocks (school or home), each a free-text note with live chips
+function BlockList({ blocks, values, prefix, idPrefix, setBlock, sc, openReview, date, placeholder }) {
+  return blocks.map(b => { const r = sc(prefix + b.id); return h('div', { key: b.id, className: 'block' },
+    h('label', { className: 'name', htmlFor: idPrefix + b.id }, b.label),
+    h('div', null,
+      h('textarea', { id: idPrefix + b.id, rows: 1, value: values[b.id] || '', placeholder, onChange: ev => setBlock(b.id, ev.target.value) }),
+      (values[b.id] || '').trim() ? h(CodeChips, { r, onReview: () => openReview(date, prefix + b.id) }) : h('div', { className: 'codes' }, h('span', { className: 'muted' }, 'Skipped')))); });
+}
+
+function LogView({ tab, entries, settings, date, setDate, updateEntry, scored, openReview, toast }) {
+  const e = entries[date] || blankEntry();
+  const school = isSchoolDay(e, date), weekend = isWeekend(date);
+  const blocks = settings.blocks.filter(b => b.active), homeBlocks = settings.homeBlocks.filter(b => b.active);
+  const vars = settings.variables.filter(v => v.active);
+  const noted = blocks.filter(b => (e.blocks[b.id] || '').trim()).length, hnoted = homeBlocks.filter(b => (e.homeBlocks[b.id] || '').trim()).length;
+  const setBlock = (id, txt) => updateEntry(date, { blocks: { ...e.blocks, [id]: Security.sanitizeText(txt) } });
+  const setHomeBlock = (id, txt) => updateEntry(date, { homeBlocks: { ...e.homeBlocks, [id]: Security.sanitizeText(txt) } });
+  const setAct = (i, patch) => updateEntry(date, { activities: e.activities.map((a, j) => j === i ? Security.cleanActivity({ ...a, ...patch }) : a) });
+  const plan = (settings.weekendPlans[dow(date)] || []);
+  const usePlan = () => updateEntry(date, { activities: [...e.activities, ...plan.map(p => ({ ...p, note: '' }))] });
+  const w = e.weather;
+  const sc = key => scored[date + '|' + key];
+
+  return h(React.Fragment, null,
+    h('div', { className: 'card row' },
+      h('button', { className: 'btn sm', 'aria-label': 'Previous day', onClick: () => setDate(addDays(date, -1)) }, '‹'),
+      h('input', { type: 'date', value: date, 'aria-label': 'Date', onChange: ev => Security.isValidDate(ev.target.value) && setDate(ev.target.value) }),
+      h('button', { className: 'btn sm', 'aria-label': 'Next day', onClick: () => setDate(addDays(date, 1)) }, '›'),
+      h('button', { className: 'btn sm', onClick: () => setDate(todayStr()) }, 'Today'),
+      h('strong', null, fmtDate(date, { weekday: 'long' })),
+      weekend ? h(Badge, { kind: 'wk' }, 'Weekend') : school ? h(Badge, { kind: 'info' }, 'School day') : h(Badge, null, 'No school'),
+      h('label', { className: 'row', style: { marginLeft: 'auto', fontSize: 14 } },
+        h('input', { type: 'checkbox', checked: school, onChange: ev => updateEntry(date, { school: ev.target.checked === !weekend ? null : ev.target.checked }) }), 'School today')),
+
+    tab === 'school' && (school ? h(Card, { title: 'School blocks', right: noted + ' of ' + blocks.length + ' blocks noted' },
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Write what happened in plain words; goals are scored from the note. Leave a block blank to skip it, it is simply not counted.'),
+      h(BlockList, { blocks, values: e.blocks, prefix: 'b:', idPrefix: 'b-', setBlock, sc, openReview, date, placeholder: 'Blank = skipped · e.g. Good · Cried at clean-up, 3 prompts' }))
+      : h(Card, { title: 'School blocks' }, h('p', { className: 'muted', style: { margin: 0 } }, 'No school on this day. Tick "School today" above if there was, or switch to the Home tab.'))),
+
+    tab === 'home' && h(Card, { title: 'Home routine', right: hnoted + ' of ' + homeBlocks.length + ' blocks noted' },
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Same format as school: one line per part of the day, scored against the IEP goals that apply at home. Blank = skipped. Edit the list in Settings.'),
+      h(BlockList, { blocks: homeBlocks, values: e.homeBlocks, prefix: 'h:', idPrefix: 'h-', setBlock: setHomeBlock, sc, openReview, date, placeholder: 'Blank = skipped · e.g. Good · Meltdown when the tablet went off, 4 prompts' })),
+
+    tab === 'home' && h(Card, { title: 'Home activities', right: weekend && plan.length ? h('button', { className: 'btn sm', onClick: usePlan }, 'Add ' + fmtDate(date, { weekday: 'long' }) + ' plan') : (e.activities.length + ' today') },
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Tracked every day, school or not. Each activity gets its own note, scored like a school block. Leave the note blank to skip it.'),
+      e.activities.map((a, i) => { const r = sc('a:' + i); return h('div', { key: i, className: 'block' },
+        h('div', { className: 'name' },
+          h('select', { 'aria-label': 'Activity', style: { width: '100%' }, value: a.name, onChange: ev => setAct(i, { name: ev.target.value }) }, [...new Set([a.name, ...settings.activities])].map(n => h('option', { key: n }, n))),
+          h('div', { className: 'row', style: { marginTop: 6, flexWrap: 'nowrap' } },
+            h('select', { 'aria-label': 'Time of day', style: { flex: 1, padding: '4px 6px', fontSize: 13 }, value: a.when || '', onChange: ev => setAct(i, { when: ev.target.value || null }) }, h('option', { value: '' }, 'Time'), TIMES_OF_DAY.map(t => h('option', { key: t }, t))),
+            h('input', { type: 'number', 'aria-label': 'Minutes', style: { width: 64, padding: '4px 6px', fontSize: 13 }, placeholder: 'min', min: 0, max: 1440, defaultValue: a.minutes ?? '', key: date + i + 'm', onBlur: ev => setAct(i, { minutes: ev.target.value }) })),
+          h('button', { className: 'btn link sm', style: { marginTop: 4 }, 'aria-label': 'Remove activity', onClick: () => updateEntry(date, { activities: e.activities.filter((_, j) => j !== i) }) }, 'Remove')),
+        h('div', null,
+          h('textarea', { rows: 1, 'aria-label': 'Note for ' + a.name, placeholder: 'Blank = skipped · e.g. Good · Cried when it was time to leave', value: a.note || '', onChange: ev => setAct(i, { note: ev.target.value }) }),
+          (a.note || '').trim() ? h(CodeChips, { r, onReview: () => openReview(date, 'a:' + i) }) : h('div', { className: 'codes' }, h('span', { className: 'muted' }, 'Skipped')))); }),
+      h('div', { className: 'row', style: { marginTop: 10 } }, h('span', { className: 'muted' }, 'Add:'), settings.activities.map(n => h('button', { key: n, className: 'chip', onClick: () => updateEntry(date, { activities: [...e.activities, { name: n, when: null, minutes: null, note: '' }] }) }, '+ ' + n)))),
+
+    tab === 'home' && h(Card, { title: 'Day summary & variables' },
+      h('label', { className: 'field', htmlFor: 'home' }, 'Home notes',
+        h('textarea', { id: 'home', rows: 2, value: e.home, placeholder: 'How was the evening or day at home? (blank = not scored)', onChange: ev => updateEntry(date, { home: Security.sanitizeText(ev.target.value, LIMITS.homeNote) }) })),
+      (e.home || '').trim() && h(CodeChips, { r: sc('home'), onReview: () => openReview(date, 'home') }),
+      h('div', { className: 'vars', style: { marginTop: 12 } }, vars.map(v => h(VarInput, { key: date + v.id, ds: date, def: v, value: e.vars[v.id],
+        onChange: val => { const c = Security.cleanVarValue(v, val); const nv = { ...e.vars }; if (c === null) delete nv[v.id]; else nv[v.id] = c; updateEntry(date, { vars: nv }); } })))),
+
+    tab === 'home' && h(Card, { title: 'Weather', right: 'Zip ' + WEATHER_LOC.zip },
+      h('div', { className: 'row' },
+        w ? h('span', null, [w.sky, w.high != null ? w.high + '°F' : null, w.rain != null ? w.rain + ' in rain' : null].filter(Boolean).join(' · ')) : h('span', { className: 'muted' }, 'No weather yet'),
+        h('button', { className: 'btn sm', style: { marginLeft: 'auto' }, onClick: () => Weather.fetchRange(date, date).then(r => { if (!r[date]) return toast('No weather for that day yet'); updateEntry(date, { weather: r[date] }); toast('Weather filled'); }).catch(e => toast(e.message)) }, 'Fill this day'),
+        h('button', { className: 'btn sm', onClick: () => {
+          const days = Object.keys(entries).filter(ds => !entries[ds].weather && ds <= todayStr()).sort(); if (!days.length) return toast('Every logged day already has weather');
+          Weather.fetchRange(days[0], days[days.length - 1]).then(r => { let n = 0; for (const ds of days) if (r[ds]) { updateEntry(ds, { weather: r[ds] }); n++; } toast('Filled ' + n + ' of ' + days.length + ' days'); }).catch(e => toast(e.message)); } }, 'Fill all missing days')),
+      h('p', { className: 'muted', style: { margin: '6px 0 0' } }, 'Open-Meteo, free, no account. Only the zip\'s coordinates are sent.')),
+
+    h(HistoryLine, { e }));
+}
+
+// ── Review dialog: a person decides severity per goal ───────────────────────
+function ReviewDialog({ note, onSave, onCancel }) {
+  const [sev, setSev] = useState(() => Object.fromEntries(IEP_GOALS.map(g => [g.id, note.goals[g.id] ? note.goals[g.id].severity : null])));
+  const [prompts, setPrompts] = useState(() => Object.fromEntries(IEP_GOALS.map(g => [g.id, note.goals[g.id] ? note.goals[g.id].prompts : null])));
+  const save = () => {
+    const r = { at: new Date().toISOString(), engines: Object.fromEntries(Object.entries(note.engines).filter(([, e]) => e).map(([k, e]) => [k, e.score])) };
+    for (const g of IEP_GOALS) if (sev[g.id] !== null) r[g.id] = { severity: sev[g.id], prompts: prompts[g.id] };
+    onSave(r);
+  };
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-label': 'Review note' },
+    h('div', { className: 'card wide' },
+      h('h2', null, 'Review this note', h('span', { className: 'right' }, fmtDate(note.ds) + ' · ' + note.label)),
+      h('p', { style: { margin: '0 0 6px' } }, '“' + note.text + '”'),
+      note.why && h('p', { className: 'muted', style: { marginTop: 0 } }, 'Why: ' + note.why + '. Engines: ' + Object.entries(note.engines).filter(([, e]) => e).map(([k, e]) => k + ' ' + fmtTone(e.score)).join(', ')),
+      h('table', null, h('tbody', null, IEP_GOALS.map(g => h('tr', { key: g.id },
+        h('td', null, h('strong', null, g.label)),
+        h('td', null, h('div', { className: 'sevpick' },
+          h('button', { 'aria-pressed': sev[g.id] === null, onClick: () => setSev({ ...sev, [g.id]: null }) }, 'Not about this'),
+          SEVERITY.map(s => h('button', { key: s.v, className: s.kind, 'aria-pressed': sev[g.id] === s.v, onClick: () => setSev({ ...sev, [g.id]: s.v }) }, s.label)))),
+        h('td', null, sev[g.id] !== null && h('input', { type: 'number', min: 0, max: 20, style: { width: 70 }, placeholder: 'prompts', value: prompts[g.id] ?? '', 'aria-label': 'Prompts', onChange: e => setPrompts({ ...prompts, [g.id]: Security.clampNum(e.target.value, 0, 20, null) }) })))))),
+      h('div', { className: 'row', style: { marginTop: 12, justifyContent: 'flex-end' } },
+        h('button', { className: 'btn', onClick: onCancel }, 'Cancel'),
+        h('button', { className: 'btn primary', onClick: save }, 'Save decision'))));
+}
+
+// ── IEP goals ───────────────────────────────────────────────────────────────
+function IEPView({ status, review, uncat, openDay, openReview }) {
+  return h(React.Fragment, null,
+    h('div', { className: 'row', style: { marginBottom: 8 } }, h('button', { className: 'btn sm', onClick: () => window.print() }, 'Print summary'), h('span', { className: 'muted' }, 'One page for an IEP meeting: goal table, last 4 weeks, mood.')),
+    h('p', { className: 'muted', style: { marginTop: 0 } }, 'Goal is met when ' + IEP_CRITERION.needed + ' of the last ' + IEP_CRITERION.window + ' chances happen with ' + IEP_CRITERION.maxPrompts + ' or fewer adult prompts. Scored from teacher and parent notes; colors show how hard the miss was.'),
+    status.map(g => h('section', { key: g.id, className: 'card' },
+      h('div', { className: 'goal' },
+        h('div', null, h('strong', null, g.label), h('div', { className: 'muted' }, g.desc)),
+        h(Badge, { kind: STATUS[g.status][0] }, STATUS[g.status][1]),
+        h('div', { className: 'dots', 'aria-label': 'Last ' + IEP_CRITERION.window + ' chances' },
+          Array.from({ length: IEP_CRITERION.window }, (_, i) => {
+            const o = g.last[i - (IEP_CRITERION.window - g.last.length)];
+            return o ? h('span', { key: i, className: 'dot ' + severityOf(o.success ? 0 : o.severity).kind, title: fmtDate(o.ds) + ' · ' + o.block + ': ' + o.text }, o.success ? '✓' : '✕') : h('span', { key: i, className: 'dot e' });
+          })),
+        h('div', { className: 'muted', style: { textAlign: 'right' } },
+          g.total ? g.hits + ' of last ' + g.last.length + ' · ' + g.rate + '% overall · ' + g.total + ' chances on ' + g.days + ' days' + (g.meanSeverity ? ' · misses avg ' + g.meanSeverity + '/3' : '') : 'No notes scored yet')),
+      g.status === 'nodata' && h('p', { className: 'muted', style: { margin: '8px 0 0' } }, 'Flag: fewer than ' + IEP_CRITERION.window + ' scored chances. Ask teachers to mention this goal in their notes.'),
+      g.last.length > 0 && h('details', null, h('summary', null, 'Show the notes behind the last ' + g.last.length),
+        h('table', null, h('tbody', null, g.last.map((o, i) => h('tr', { key: i },
+          h('td', null, fmtDate(o.ds)), h('td', null, o.block), h('td', null, o.text), h('td', null, h(Badge, { kind: severityOf(o.success ? 0 : o.severity).kind }, o.success ? 'Met' : severityOf(o.severity).label))))))))),
+    h(Card, { title: 'Notes to review', right: review.length + ' waiting' + (uncat ? ' · ' + uncat + ' uncategorized' : '') },
+      uncat > 0 && h('p', { className: 'muted', style: { marginTop: 0 } }, uncat + ' negative note' + (uncat > 1 ? 's name' : ' names') + ' no IEP goal. They count toward mood but not toward any goal until a person decides.'),
+      review.length === 0 ? h('p', { className: 'muted', style: { margin: 0 } }, 'Nothing waiting. Notes land here when the engines disagree, all read neutral, or a problem names no goal.') :
+      h('table', null, h('tbody', null, review.map((r, i) => h('tr', { key: i },
+        h('td', null, fmtDate(r.ds)), h('td', null, r.label), h('td', null, r.text, h('div', { className: 'muted' }, r.why)),
+        h('td', null, !Object.keys(r.goals).length && h(Badge, { kind: Scorer.sentiment(r.score).kind, title: 'Tone only; counted as uncategorized until decided' }, Scorer.sentiment(r.score).label)),
+        h('td', { style: { whiteSpace: 'nowrap' } }, h('button', { className: 'btn sm primary', onClick: () => openReview(r.ds, r.key) }, 'Decide'), ' ', h('button', { className: 'btn sm', onClick: () => openDay(r.ds, r.where === 'home' ? 'home' : 'school') }, 'Open day'))))))));
+}
+
+// ── Insights ────────────────────────────────────────────────────────────────
+const BAND_KIND = { low: '', med: 'warn', high: 'ok' };
+const BAND_COLOR = { low: '#9ca3af', med: '#d97706', high: '#15803d' };
+const lagLabel = k => k === 0 ? 'same day' : k === 1 ? 'day before' : k + ' days before';
+function InsightDetail({ t }) {
+  const R = window.Recharts;
+  return h('div', null,
+    h('div', { className: 'kv' },
+      h('b', null, 'Spearman ρ'), h('span', null, t.rho.toFixed(2) + ' on ' + t.n + ' days (' + lagLabel(t.lag) + ')'),
+      h('b', null, 'p / q'), h('span', null, t.p.toFixed(3) + ' / ' + t.q.toFixed(3) + (t.sig ? ' · passes the 5% false-discovery check' : ' · not reliable yet')),
+      h('b', null, 'Other factors'), h('span', null, t.confound ? 'Drops to ' + t.partial + ' once ' + t.confound.toLowerCase() + ' is held constant, so that may be the real driver' : (t.sig ? 'No other factor explains it away' : '—')),
+      h('b', null, 'Lags'), h('span', null, t.lags.map((u, i) => u ? lagLabel(LAGS[i]) + ' ρ ' + u.rho.toFixed(2) + (u.sig ? '*' : '') : lagLabel(LAGS[i]) + ' —').join(' · ')),
+      h('b', null, 'Research'), h('span', null, t.direction === 'unexpected' ? 'Unexpected: ' + t.expected.note + '.' : t.direction === 'expected' ? 'As expected: ' + t.expected.note + '.' : 'No established direction for this factor.',
+        t.expected.ref && h('div', { className: 'muted' }, REFS[t.expected.ref]))),
+    R && h('div', { style: { marginTop: 10 } }, h(R.ResponsiveContainer, { width: '100%', height: 180 },
+      h(R.ScatterChart, { margin: { top: 5, right: 10, left: -10, bottom: 14 } },
+        h(R.CartesianGrid, { strokeDasharray: '3 3', stroke: 'rgba(128,128,128,.2)' }),
+        h(R.XAxis, { dataKey: 'x', type: 'number', name: t.pred.label, tick: { fontSize: 12 }, stroke: '#9ca3af', domain: ['auto', 'auto'], label: { value: t.pred.label + (t.pred.key === 'v_bedtime' ? ' (min after 6 PM)' : ''), position: 'insideBottom', offset: -2, fontSize: 12, fill: '#9ca3af' } }),
+        h(R.YAxis, { dataKey: 'y', type: 'number', name: t.out.label, tick: { fontSize: 12 }, stroke: '#9ca3af', domain: [0, 100] }),
+        h(R.Tooltip, { formatter: (v, n) => [v, n], labelFormatter: () => '', content: ({ payload }) => payload && payload.length ? h('div', { className: 'card', style: { padding: 8, fontSize: 12 } }, payload[0].payload.date + ': ' + t.pred.label + ' ' + payload[0].payload.x + ', ' + t.out.label + ' ' + payload[0].payload.y) : null }),
+        h(R.Scatter, { data: t.points, fill: GOAL_COLORS[t.out.id] || '#2563eb', isAnimationActive: false })))));
+}
+
+function InsightsView({ insights, status }) {
+  const [showAll, setShowAll] = useState(false);
+  const [open, setOpen] = useState(null);
+  const { tests, flags } = insights;
+  const shown = (showAll ? tests : tests.filter(t => t.sig)).filter((t, i, arr) => showAll || t.lag === 0 || !arr.some(u => u !== t && u.pred.key === t.pred.key && u.out.id === t.out.id && u.strength >= t.strength));
+  const unexpected = tests.filter(t => t.sig && t.direction === 'unexpected');
+  return h(React.Fragment, null,
+    (flags.length > 0) && h(Card, { title: 'Not enough data yet' },
+      h('ul', { style: { margin: 0, paddingLeft: 18 } }, flags.map(f => h('li', { key: f.goal }, h('strong', null, f.goal), ': ' + f.n + ' days with notes, need ' + MIN_DAYS_FOR_INSIGHT + ' to look for causes.')))),
+    unexpected.length > 0 && h(Card, { title: 'Unexpected links', right: 'opposite of what research usually finds' },
+      h('ul', { style: { margin: 0, paddingLeft: 18 } }, unexpected.map(t => h('li', { key: t.id }, h('strong', null, t.pred.label + ' → ' + t.out.label), ': ' + t.expected.note + '. Worth a closer look before acting on it.')))),
+    h(Card, { title: 'What goes with better or worse days', right: h('label', { className: 'row' }, h('input', { type: 'checkbox', checked: showAll, onChange: e => setShowAll(e.target.checked) }), 'Show weak links and every lag') },
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Strength 0–100. Low 0–30 (or not reliable yet) · Medium 31–69 · High 70–100. Click a row for the detail. Links are not proof of cause.'),
+      shown.length === 0 ? h('p', null, 'No reliable links yet. Keep logging; this list updates on its own.') :
+      h('table', null,
+        h('thead', null, h('tr', null, h('th', null, 'Factor'), h('th', null, 'Outcome'), h('th', null, 'Strength'), h('th', null, 'What it means'), h('th', null, 'Days'))),
+        h('tbody', null, shown.flatMap(t => [h('tr', { key: t.id, className: 'click', onClick: () => setOpen(open === t.id ? null : t.id), 'aria-expanded': open === t.id },
+          h('td', null, t.pred.label, t.lag ? h('div', { className: 'muted' }, lagLabel(t.lag)) : null), h('td', null, t.out.label),
+          h('td', null, h('div', { className: 'row', style: { flexWrap: 'nowrap' } }, h('div', { className: 'meter' }, h('i', { style: { width: t.strength + '%', background: BAND_COLOR[t.band.key] } })), h(Badge, { kind: BAND_KIND[t.band.key] }, t.strength + ' ' + t.band.label))),
+          h('td', null, (t.pred.binary ? t.pred.label : (t.pred.more || 'More') + ' ' + t.pred.label.toLowerCase().replace(/ \(.*\)/, '')) + ' → ' + (t.rho > 0 ? 'better ' : 'worse ') + (t.out.id === 'overall' ? 'overall' : t.out.label.toLowerCase()),
+            !t.sig && h('div', { className: 'muted' }, 'Not reliable yet'),
+            t.confound && h('div', { className: 'muted' }, 'May be explained by ' + t.confound.toLowerCase()),
+            t.direction === 'unexpected' && h('div', null, h(Badge, { kind: 'warn' }, 'Unexpected direction')),
+            t.direction === 'expected' && t.sig && h('div', { className: 'muted' }, 'Matches research')),
+          h('td', null, t.n)),
+          open === t.id && h('tr', { key: t.id + 'd', className: 'detail' }, h('td', { colSpan: 5 }, h(InsightDetail, { t })))])))));
+}
+
+// ── Charts ──────────────────────────────────────────────────────────────────
+function ChartsView({ rows, settings }) {
+  const R = window.Recharts;
+  const [goals, setGoals] = useState(['overall', 'mood']);
+  const [range, setRange] = useState('all');
+  const [days, setDays] = useState('all');   // all | school | weekend
+  const cut = range === 'all' ? '' : addDays(todayStr(), range === '2w' ? -14 : -28);
+  const series = ['overall', 'mood', 'moodHome', ...IEP_GOALS.map(g => g.id)];
+  const vars = settings.variables.filter(v => v.active);   // every active variable gets a chart; a new one appears here on its own
+  const base = useMemo(() => rows.filter(r => days === 'all' || (days === 'weekend' ? r.weekend : r.school)), [rows, days]);
+  const smoothed = useMemo(() => {
+    const out = base.map(r => ({ ...r }));
+    for (const k of [...series, ...vars.map(v => 'v_' + v.id)]) { const sm = rollingMean(base, k, days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2); out.forEach((r, i) => { r[k + '_s'] = sm[i]; }); }
+    return out;
+  }, [base, settings, days]);
+  if (!R) return h(Card, null, 'Charts library did not load (offline?).');
+  const data = smoothed.filter(r => r.ds >= cut);
+  const axis = { stroke: '#9ca3af', fontSize: 12 };
+  const nameOf = k => k === 'overall' ? 'All IEP goals (school)' : k === 'mood' ? 'Mood (all notes)' : k === 'moodHome' ? 'Mood at home' : goalLabel(k);
+  const colorOf = k => GOAL_COLORS[k] || (k === 'moodHome' ? GOAL_COLORS.home : '#2563eb');
+  const pair = (k, color) => [
+    h(R.Line, { key: k, type: 'linear', dataKey: k, name: nameOf(k) + ' (daily)', stroke: color, strokeWidth: 1, strokeOpacity: 0.3, dot: false, connectNulls: false, isAnimationActive: false }),
+    h(R.Line, { key: k + '_s', type: 'linear', dataKey: k + '_s', name: nameOf(k) + ' (' + ROLLING_DAYS + '-day avg)', stroke: color, strokeWidth: 2.5, dot: false, connectNulls: true, isAnimationActive: false })];
+  const yAxisFor = v => v.type === 'yesno' ? { domain: [0, 1], ticks: [0, 1], tickFormatter: x => x ? 'Yes' : 'No' } : v.type === 'choice' ? { domain: [0, Math.max(1, v.options.length - 1)], ticks: v.options.map((_, i) => i), tickFormatter: i => v.options[i] || '' } : {};
+  const unitFor = v => v.unit ? ' (' + v.unit + ')' : v.type === 'time' ? ' (minutes after 6 PM)' : '';
+  return h(React.Fragment, null,
+    h('div', { className: 'row', style: { marginBottom: 12 } }, ['2w', '4w', 'all'].map(r => h('button', { key: r, className: 'chip', 'aria-pressed': range === r, onClick: () => setRange(r) }, r === 'all' ? 'All' : r === '2w' ? '2 weeks' : '4 weeks')),
+      h('span', { className: 'muted', style: { margin: '0 6px' } }, '·'),
+      [['all', 'All days'], ['school', 'School days'], ['weekend', 'Weekends only']].map(([k, l]) => h('button', { key: k, className: 'chip', 'aria-pressed': days === k, onClick: () => setDays(k) }, l)),
+      h('span', { className: 'muted' }, 'Bold line = ' + (days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2) + '-day centered average; faint line = each day')),
+    h(Card, { title: 'IEP chances met and mood, 0–100' },
+      h('div', { className: 'row', style: { marginBottom: 8 } }, series.map(id => h('button', { key: id, className: 'chip', 'aria-pressed': goals.includes(id),
+        onClick: () => setGoals(goals.includes(id) ? goals.filter(x => x !== id) : [...goals, id]) }, h('span', { style: { color: colorOf(id) } }, '● '), nameOf(id)))),
+      h(R.ResponsiveContainer, { width: '100%', height: 260 },
+        h(R.LineChart, { data, margin: { top: 5, right: 10, left: -20, bottom: 0 } },
+          h(R.CartesianGrid, { strokeDasharray: '3 3', stroke: 'rgba(128,128,128,.2)' }),
+          h(R.XAxis, { dataKey: 'date', tick: axis, stroke: '#9ca3af' }), h(R.YAxis, { domain: [0, 100], tick: axis, stroke: '#9ca3af' }),
+          h(R.Tooltip, { formatter: v => v }),
+          goals.flatMap(g => pair(g, colorOf(g)))))),
+    vars.map(v => h(Card, { key: v.id, title: v.label + unitFor(v), right: data.some(r => r['v_' + v.id] != null) ? null : 'no values yet' },
+      h(R.ResponsiveContainer, { width: '100%', height: 140 },
+        h(R.LineChart, { data, margin: { top: 5, right: 10, left: v.type === 'choice' ? 20 : -20, bottom: 0 } },
+          h(R.CartesianGrid, { strokeDasharray: '3 3', stroke: 'rgba(128,128,128,.2)' }),
+          h(R.XAxis, { dataKey: 'date', tick: axis, stroke: '#9ca3af' }), h(R.YAxis, { tick: axis, stroke: '#9ca3af', ...yAxisFor(v) }),
+          h(R.Tooltip, { formatter: x => v.type === 'yesno' ? (x >= 0.5 ? 'Yes' : 'No') : v.type === 'choice' ? (Number.isInteger(x) ? v.options[x] : x) : x }), ...pair('v_' + v.id, '#2563eb'))))));
+}
+
+// ── Settings ────────────────────────────────────────────────────────────────
+function ListEditor({ title, items, onChange, columns, makeNew, note, softRemove }) {
+  const set = (i, patch) => onChange(items.map((x, j) => j === i ? { ...x, ...patch } : x));
+  const shown = items.map((it, i) => [it, i]).filter(([it]) => !it.removed), removed = items.map((it, i) => [it, i]).filter(([it]) => it.removed);
+  return h(Card, { title, right: items.filter(x => x.active).length + ' active' },
+    note && h('p', { className: 'muted', style: { marginTop: 0 } }, note),
+    h('table', null,
+      h('thead', null, h('tr', null, columns.map(c => h('th', { key: c.label }, c.label)), h('th', null, 'Active'), h('th', null))),
+      h('tbody', null, shown.map(([it, i]) => h('tr', { key: it.id },
+        columns.map(c => h('td', { key: c.label }, c.render(it, p => set(i, p)))),
+        h('td', null, h('input', { type: 'checkbox', checked: it.active, 'aria-label': 'Active', onChange: e => set(i, { active: e.target.checked }) })),
+        h('td', null, !it.builtin && h('button', { className: 'btn sm danger', 'aria-label': 'Remove ' + it.label, onClick: () => confirm('Remove "' + it.label + '" from the list? Its saved values are kept and it can be restored.') && (softRemove ? set(i, { removed: true, active: false }) : onChange(items.filter((_, j) => j !== i))) }, 'Remove')))))),
+    h('button', { className: 'btn', style: { marginTop: 10 }, onClick: () => onChange([...items, makeNew(items.map(x => x.id))]) }, '+ Add'),
+    removed.length > 0 && h('details', null, h('summary', null, removed.length + ' removed (data kept)'),
+      removed.map(([it, i]) => h('div', { key: it.id, className: 'row', style: { marginTop: 4 } }, it.label, h('button', { className: 'btn sm', onClick: () => set(i, { removed: false, active: true }) }, 'Restore')))));
+}
+
+function PlanEditor({ day, rows, activities, onChange }) {
+  const set = (i, patch) => onChange(rows.map((r, j) => j === i ? Security.cleanPlanRow({ ...r, ...patch }) : r).filter(Boolean));
+  return h('div', { style: { marginBottom: 10 } },
+    h('strong', null, day),
+    rows.map((r, i) => h('div', { key: i, className: 'row', style: { marginTop: 6 } },
+      h('select', { value: r.name, 'aria-label': 'Activity', onChange: e => set(i, { name: e.target.value }) }, [...new Set([r.name, ...activities])].map(n => h('option', { key: n }, n))),
+      h('select', { value: r.when || '', 'aria-label': 'Time of day', onChange: e => set(i, { when: e.target.value || null }) }, h('option', { value: '' }, 'Time of day'), TIMES_OF_DAY.map(t => h('option', { key: t }, t))),
+      h('input', { type: 'number', style: { width: 80 }, placeholder: 'min', 'aria-label': 'Minutes', defaultValue: r.minutes ?? '', onBlur: e => set(i, { minutes: e.target.value }) }),
+      h('button', { className: 'btn sm', 'aria-label': 'Remove', onClick: () => onChange(rows.filter((_, j) => j !== i)) }, '×'))),
+    h('button', { className: 'btn sm', style: { marginTop: 6 }, onClick: () => onChange([...rows, { name: activities[0] || 'Activity', when: null, minutes: null }]) }, '+ Add'));
+}
+
+function CompareCard({ settings, notes, toast }) {
+  const [state, setState] = useState({ running: false, progress: '', result: null });
+  const pool = useMemo(() => {
+    const withHuman = notes.filter(n => n.human), rest = notes.filter(n => !n.human);
+    return [...withHuman, ...rest].slice(0, 40).map(n => ({ text: n.text, ctx: { kind: n.kind, label: n.label }, human: n.humanReview || null, local: n.score }));
+  }, [notes]);
+  const run = async () => {
+    if (settings.onlineEngine !== 'claude' || !settings.apiKey) return toast('Select Claude as the online engine and enter its key first');
+    setState({ running: true, progress: 'Starting…', result: null });
+    try {
+      const r = await Scorer.compareModels(pool, settings.apiKey, CLAUDE_MODELS.map(m => m.id), (m, i, n) => setState(s => ({ ...s, progress: m + ' ' + i + '/' + n })));
+      setState({ running: false, progress: '', result: r });
+    } catch (e) { setState({ running: false, progress: '', result: null }); toast(e.message); }
+  };
+  const est = m => { const mm = CLAUDE_MODELS.find(x => x.id === m); return (CLAUDE_TOKENS_PER_NOTE.input * mm.inPerM + CLAUDE_TOKENS_PER_NOTE.output * mm.outPerM) / 1e6; };
+  const r = state.result;
+  return h(Card, { title: 'Compare models on your notes', right: pool.length + ' notes (' + pool.filter(n => n.human).length + ' with a human decision)' },
+    h('p', { className: 'muted', style: { marginTop: 0 } }, 'Runs both models on the same notes and reports agreement, speed and real token cost. Both calls are billed to your key; the run costs roughly $' + (pool.length * (est(CLAUDE_MODELS[0].id) + est(CLAUDE_MODELS[1].id))).toFixed(2) + '.'),
+    h('div', { className: 'row' }, h('button', { className: 'btn', disabled: state.running || !pool.length || settings.onlineEngine !== 'claude' || !settings.apiKey, onClick: run }, state.running ? 'Running… ' + state.progress : 'Run comparison'),
+      (settings.onlineEngine !== 'claude' || !settings.apiKey) && h('span', { className: 'muted' }, 'Claude models only; needs Claude selected above with a key.')),
+    r && h('table', { style: { marginTop: 10 } },
+      h('thead', null, h('tr', null, h('th', null, 'Model'), h('th', null, 'Agrees with human'), h('th', null, 'Agrees with local engines'), h('th', null, 'Avg time'), h('th', null, 'Cost per note'), h('th', null, 'Errors'))),
+      h('tbody', null, CLAUDE_MODELS.map(m => { const x = r[m.id]; const cost = (x.inTok * m.inPerM + x.outTok * m.outPerM) / 1e6 / Math.max(1, x.n);
+        return h('tr', { key: m.id }, h('td', null, m.label), h('td', null, x.humanN ? Math.round(100 * x.agreeHuman / x.humanN) + '% of ' + x.humanN : 'no human decisions yet'),
+          h('td', null, x.n ? Math.round(100 * x.agreeLocal / x.n) + '%' : '—'), h('td', null, x.n ? Math.round(x.ms / x.n) + ' ms' : '—'), h('td', null, x.n ? '$' + cost.toFixed(4) : '—'), h('td', null, x.errors + (x.lastError ? ' (' + x.lastError + ')' : ''))); }))),
+    r && r.pairAgree !== null && h('p', { className: 'muted' }, 'The two models agree with each other on ' + r.pairAgree + '% of notes.'));
+}
+
+// ── Shared storage card (Supabase): account, shared log, status
+function SharedStorageCard({ shared, password, toast }) {
+  const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [name, setName] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false);
+  const st = shared.state;
+  const go = async (fn, okMsg) => { setBusy(true); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); } catch (e) { toast(e.message); } finally { setBusy(false); } };
+  const body = () => {
+    if (shared.kind === 'local') return h('p', { className: 'muted', style: { margin: 0 } }, 'This build keeps data in this browser only. A shared build needs a config.json with the Supabase project URL and anon key (see tracker-app/README.md), then everyone opens the same web page.');
+    if (!password) return h('p', { className: 'muted', style: { margin: 0 } }, 'Set a password first (Data & privacy above). Everyone on the shared log uses that same password; it encrypts every note before upload, and the server never sees it.');
+    if (st.status === 'signed-out') return h(React.Fragment, null,
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Sign in with an email and an account password (this one is only for signing in; it can differ from the data password).'),
+      h('div', { className: 'row' },
+        h('input', { type: 'email', className: 'grow', placeholder: 'Email', autoComplete: 'username', value: email, onChange: e => setEmail(e.target.value.trim().slice(0, 120)) }),
+        h('input', { type: 'password', className: 'grow', placeholder: 'Account password', autoComplete: 'current-password', value: pw, onChange: e => setPw(e.target.value.slice(0, 200)) }),
+        h('button', { className: 'btn primary', disabled: busy || !email || pw.length < 8, onClick: () => go(() => shared.signIn(email, pw), 'Signed in') }, 'Sign in'),
+        h('button', { className: 'btn', disabled: busy || !email || pw.length < 8, onClick: () => go(() => shared.signUp(email, pw), r => r === 'confirm-email' ? 'Check your email for a confirmation link, then sign in' : 'Account created') }, 'Create account')),
+      pw && pw.length < 8 && h('p', { className: 'muted' }, 'Account password: at least 8 characters.'));
+    if (st.status === 'no-vault') return h(React.Fragment, null,
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Signed in as ' + st.user.email + '. Start a new shared log, or join one with the code its owner gives you.'),
+      st.vaults.length > 0 && h('div', { className: 'row' }, h('span', { className: 'muted' }, 'Your shared logs:'), st.vaults.map(v => h('button', { key: v.id, className: 'chip', onClick: () => go(() => shared.chooseVault(v), 'Using ' + v.name) }, v.name))),
+      h('div', { className: 'row', style: { marginTop: 8 } },
+        h('input', { className: 'grow', placeholder: 'Name for a new shared log, e.g. Rhea 2026-27', value: name, onChange: e => setName(Security.sanitizeText(e.target.value, 60)) }),
+        h('button', { className: 'btn primary', disabled: busy || !name.trim(), onClick: () => go(() => shared.createVault(name.trim()), 'Shared log created') }, 'Create')),
+      h('div', { className: 'row', style: { marginTop: 8 } },
+        h('input', { className: 'grow', placeholder: 'Join code from the owner', value: code, onChange: e => setCode(e.target.value.replace(/[^a-z0-9]/gi, '').slice(0, 20)) }),
+        h('button', { className: 'btn', disabled: busy || code.length < 6, onClick: () => go(() => shared.joinVault(code), 'Joined') }, 'Join'),
+        h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.listVaults()) }, 'Show my shared logs'),
+        h('button', { className: 'btn link', disabled: busy, onClick: () => go(() => shared.signOut(), 'Signed out') }, 'Sign out')));
+    return h(React.Fragment, null,
+      h('div', { className: 'kv' },
+        h('span', null, 'Shared log'), h('strong', null, st.vault.name + (st.vault.role === 'owner' ? ' (you own it)' : '')),
+        h('span', null, 'Signed in as'), h('span', null, st.user.email),
+        st.vault.join_code && h('span', null, 'Join code'), st.vault.join_code && h('code', null, st.vault.join_code),
+        h('span', null, 'Last sync'), h('span', null, st.error ? h(Badge, { kind: 'bad' }, st.error) : st.last ? st.last.toLocaleString() + (st.bad ? ' · ' + st.bad + ' day(s) could not be decrypted' : '') : 'Not yet')),
+      st.vault.join_code && h('p', { className: 'muted' }, 'Give the join code and the data password to each teacher or parent. Keep both private: together they open the log.'),
+      h('div', { className: 'row' },
+        h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.run(), 'Synced') }, 'Sync now'),
+        h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.chooseVault(null)) }, 'Switch shared log'),
+        h('button', { className: 'btn link', disabled: busy, onClick: () => go(() => shared.signOut(), 'Signed out on this device') }, 'Sign out')));
+  };
+  return h(Card, { title: 'Shared storage', right: shared.kind === 'local' ? h(Badge, null, 'Not in this build') : h(Badge, { kind: st.status === 'ready' ? (st.error ? 'bad' : 'ok') : '' }, st.status === 'ready' ? (st.error ? 'Problem' : 'On') : 'Off') },
+    h('p', { className: 'muted', style: { marginTop: 0 } }, 'Lets several people log from different computers. Everything is encrypted in the browser with the shared password before it is uploaded; the hosting company only ever stores ciphertext. This browser stays the offline copy. Newest edit of a day wins.'),
+    body());
+}
+
+function SettingsView({ settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes, toast, shared }) {
+  const fileRef = useRef(null);
+  const upd = patch => setSettings({ ...settings, ...patch, _u: new Date().toISOString() });
+  const [newAct, setNewAct] = useState('');
+  const txt = (val, on, w) => h('input', { value: val, style: { width: w || '100%' }, onChange: e => on(Security.sanitizeText(e.target.value, LIMITS.label)) });
+  return h(React.Fragment, null,
+    h(Card, { title: 'Data & privacy' },
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Data is saved only in this browser. Export a file to share with a teacher or parent, then they Import it. ',
+        password ? 'Password is ON: data and exports are encrypted (AES-256).' : 'Password is OFF.'),
+      h('div', { className: 'row' },
+        h('button', { className: 'btn primary', onClick: onExport }, 'Export file'),
+        h('button', { className: 'btn', onClick: () => fileRef.current.click() }, 'Import file'),
+        h('input', { ref: fileRef, type: 'file', accept: '.json,application/json', hidden: true, onChange: e => { onImport(e.target.files[0]); e.target.value = ''; } }),
+        h('button', { className: 'btn', onClick: () => onPassword(password ? 'change' : 'set') }, password ? 'Change password' : 'Set password'),
+        password && h('button', { className: 'btn', onClick: () => onPassword('remove') }, 'Remove password')),
+      h('div', { className: 'row', style: { marginTop: 10 } },
+        h('button', { className: 'btn', onClick: onReset }, 'Reload sample data'),
+        h('button', { className: 'btn danger', onClick: onErase }, 'Erase all data'))),
+    h(SharedStorageCard, { shared, password, toast }),
+    h(Card, { title: 'Student' }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240))),
+    h(Card, { title: 'Note scoring engines', right: h(Badge, { kind: 'ok' }, notes.length + ' notes scored · no key needed') },
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Scoring is automatic: every note is scored the moment it is typed or loaded by each engine that is on, then reconciled (weights in brackets). The three local engines run offline in this file and need no key or internet. One online model can be added on top; only one can be selected at a time.'),
+      h('div', { className: 'row' }, ENGINES.filter(e => e.local).map(e => h('label', { key: e.id, className: 'row', style: { marginRight: 12 } },
+        h('input', { type: 'checkbox', checked: settings.engines[e.id] !== false, onChange: ev => upd({ engines: { ...settings.engines, [e.id]: ev.target.checked } }) }), e.label + ' (' + e.weight + ')'))),
+      h('div', { className: 'row', style: { marginTop: 10 }, role: 'radiogroup', 'aria-label': 'Online engine' }, h('span', { className: 'muted' }, 'Online engine (0.6):'),
+        [['none', 'None (offline only)'], ...Object.entries(ONLINE).map(([id, o]) => [id, o.label])].map(([id, label]) => h('label', { key: id, className: 'row', style: { marginRight: 12 } },
+          h('input', { type: 'radio', name: 'online', checked: (settings.onlineEngine || 'none') === id, onChange: () => upd({ onlineEngine: id }) }), label))),
+      settings.onlineEngine && settings.onlineEngine !== 'none' && (() => { const id = settings.onlineEngine, o = ONLINE[id], key = settings[o.keyField] || '', model = settings[o.modelField];
+        const cost = m => m.inPerM == null ? 'price not published' : '~$' + ((CLAUDE_TOKENS_PER_NOTE.input * m.inPerM + CLAUDE_TOKENS_PER_NOTE.output * m.outPerM) / 1e6).toFixed(4) + '/note';
+        return h('div', { className: 'row', style: { marginTop: 10 } },
+          h('input', { type: 'password', autoComplete: 'off', className: 'grow', placeholder: o.label + ' API key (stays in this browser, never exported)', value: key, onChange: e => upd({ [o.keyField]: Security.sanitizeText(e.target.value, 200).trim() }) }),
+          h('select', { value: model, 'aria-label': 'Model', onChange: e => upd({ [o.modelField]: e.target.value }) }, o.models.map(m => h('option', { key: m.id, value: m.id }, m.label + ' · ' + cost(m)))),
+          h('button', { className: 'btn', disabled: !key, onClick: () => Scorer.online('Good', { kind: 'lesson', label: 'UFLI' }, settings).then(r => toast('OK: ' + model + ' answered in ' + r.ms + ' ms')).catch(e => toast(e.message)) }, 'Test ' + id.charAt(0).toUpperCase() + id.slice(1) + ' key'),
+          id === 'gemini' && h('span', { className: 'muted', style: { width: '100%' } }, 'Gemini support is written from Google\'s docs and not yet tried with a live key; use the test button and tell me what it says.'));
+      })(),
+      h('div', { className: 'row', style: { marginTop: 10 } },
+        h('button', { className: 'btn', onClick: () => { _scoreCache.clear(); upd({ engines: { ...settings.engines } }); toast('Re-scored ' + notes.length + ' notes with: ' + ENGINES.filter(e => e.local ? settings.engines[e.id] !== false : (settings.onlineEngine === e.id && settings[ONLINE[e.id].keyField])).map(e => e.label).join(', ')); } }, 'Re-score all notes now'),
+        h('span', { className: 'muted' }, 'Not normally needed; scoring already happens as you type. Notes a person has decided on are never changed by re-scoring.'))),
+    h(CompareCard, { settings, notes, toast }),
+    h(ListEditor, { title: 'Daily variables', items: settings.variables, onChange: v => upd({ variables: v }), softRemove: true,
+      note: 'Logged on the Home card every day, for any date, past ones included. New ones go at the end and get their own chart. Inactive or removed ones are hidden but their data is never deleted.',
+      columns: [
+        { label: 'Name', render: (it, set) => txt(it.label, v => set({ label: v })) },
+        { label: 'Type', render: (it, set) => h('select', { value: it.type, onChange: e => set({ type: e.target.value, options: it.options || ['Low', 'Medium', 'High'], min: it.min ?? 0, max: it.max ?? 100 }) },
+          h('option', { value: 'number' }, 'Number'), h('option', { value: 'yesno' }, 'Yes / No'), h('option', { value: 'choice' }, 'Choice'), h('option', { value: 'time' }, 'Time of day')) },
+        { label: 'Unit or choices', render: (it, set) => it.type === 'number' ? txt(it.unit || '', v => set({ unit: v }), 90)
+          : it.type === 'choice' ? h('input', { defaultValue: (it.options || []).join(', '), onBlur: e => set({ options: e.target.value.split(',').map(s => Security.sanitizeText(s, 30).trim()).filter(Boolean).slice(0, 12) }) }) : h('span', { className: 'muted' }, '—') }
+      ],
+      makeNew: ids => ({ id: Security.makeId('custom', ids), label: 'New variable', type: 'number', unit: '', min: 0, max: 100, active: true, builtin: false }) }),
+    h(ListEditor, { title: 'School blocks', items: settings.blocks, onChange: b => upd({ blocks: b }),
+      note: 'In schedule order. Type decides what a plain "Good" counts toward: every block → transitions, regulation, personal space; Lesson → also start & finish work; Materials → also materials.',
+      columns: [
+        { label: 'Block', render: (it, set) => txt(it.label, v => set({ label: v })) },
+        { label: 'Type', render: (it, set) => h('select', { value: it.kind, onChange: e => set({ kind: e.target.value }) }, ['lesson', 'routine', 'materials'].map(k => h('option', { key: k, value: k }, k[0].toUpperCase() + k.slice(1)))) }
+      ],
+      makeNew: ids => ({ id: Security.makeId('block', ids), label: 'New block', kind: 'routine', active: true, builtin: false }) }),
+    h(ListEditor, { title: 'Home routine blocks', items: settings.homeBlocks, onChange: b => upd({ homeBlocks: b }),
+      note: 'Shown on the Home tab in this order, every day. A plain "Good" counts toward regulation and personal space; Home transition → also transitions.',
+      columns: [
+        { label: 'Block', render: (it, set) => txt(it.label, v => set({ label: v })) },
+        { label: 'Type', render: (it, set) => h('select', { value: it.kind, onChange: e => set({ kind: e.target.value }) }, h('option', { value: 'home' }, 'Home'), h('option', { value: 'hometrans' }, 'Home transition')) }
+      ],
+      makeNew: ids => ({ id: Security.makeId('hblock', ids), label: 'New block', kind: 'home', active: true, builtin: false }) }),
+    h(Card, { title: 'Home activities' },
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'The list offered on the Log screen. A plain "Good" on a home note counts toward emotional regulation and personal space.'),
+      h('div', { className: 'row' }, settings.activities.map(a => h('span', { key: a, className: 'chip' }, a, ' ',
+        h('button', { className: 'btn sm', style: { border: 0, padding: '0 4px' }, 'aria-label': 'Remove ' + a, onClick: () => upd({ activities: settings.activities.filter(x => x !== a) }) }, '×')))),
+      h('form', { className: 'row', style: { marginTop: 10 }, onSubmit: e => { e.preventDefault(); const a = Security.sanitizeText(newAct, 40).trim(); if (a && !settings.activities.includes(a)) upd({ activities: [...settings.activities, a] }); setNewAct(''); } },
+        h('input', { value: newAct, placeholder: 'Add an activity', onChange: e => setNewAct(e.target.value) }), h('button', { className: 'btn', type: 'submit' }, 'Add'))),
+    h(Card, { title: 'Weekend plans' },
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Default activities for each weekend day. On the Log screen, "Add plan" fills them in for that date; edit any date freely afterwards.'),
+      h(PlanEditor, { day: 'Saturday', rows: settings.weekendPlans[6] || [], activities: settings.activities, onChange: rows => upd({ weekendPlans: { ...settings.weekendPlans, 6: rows } }) }),
+      h(PlanEditor, { day: 'Sunday', rows: settings.weekendPlans[0] || [], activities: settings.activities, onChange: rows => upd({ weekendPlans: { ...settings.weekendPlans, 0: rows } }) })));
+}
+
+// ── Research (always last) ──────────────────────────────────────────────────
+function ResearchView() {
+  const Ref = ({ id }) => h('p', { className: 'ref' }, REFS[id]);
+  return h(React.Fragment, null,
+    h(Card, { title: 'How notes are scored' },
+      h('p', null, 'Each note runs through up to four engines. Codebook rules tie words to the five IEP goals (directed content analysis) and read prompt counts; VADER and AFINN-165 are published word lists that give a tone from −1 to +1; the Claude API, when turned on, returns a severity per goal. Each engine also says how confident it is. The final tone is the confidence-weighted mean. Severity per goal: 0 met, 1 mild, 2 moderate, 3 severe. A chance is met when severity is 0 with ' + IEP_CRITERION.maxPrompts + ' or fewer prompts; the goal is met when ' + IEP_CRITERION.needed + ' of the last ' + IEP_CRITERION.window + ' chances are met, as the IEP states.'),
+      h('p', null, 'A person is asked to decide when engines disagree on good vs bad, when they differ by more than ' + REVIEW_SPREAD + ', when every engine reads the note as neutral, or when a problem names no goal. Human decisions override the engines and are kept, so engine accuracy can be measured against them.'),
+      h(Ref, { id: 'hsieh2005' }), h(Ref, { id: 'hutto2014' }), h(Ref, { id: 'nielsen2011' })),
+    h(Card, { title: 'How insights work' },
+      h('p', null, 'Each day gets a % of chances met per goal and a mood score (mean tone of all notes, 0–100). Every factor is compared with each outcome by Spearman rank correlation at lags of 0, 1 and 2 days (the factor from a day or two before against today\'s behavior), which suits small, skewed daily data. Strength = |ρ| × 100. A link needs ' + MIN_DAYS_FOR_INSIGHT + '+ days and must pass a false-discovery-rate check (Benjamini–Hochberg, 5%) across all tests or it is capped in the Low band. Each reliable link is re-checked against every other factor with a partial correlation; if it halves, the other factor is named as a possible explanation. The direction of each reliable link is compared with what peer-reviewed research usually finds; a link in the opposite direction is flagged as unexpected.'),
+      h(Ref, { id: 'spearman1904' }), h(Ref, { id: 'fieller1957' }), h(Ref, { id: 'bh1995' }), h(Ref, { id: 'kazdin2011' })),
+    h(Card, { title: 'Expected directions used for the flag' },
+      h(Ref, { id: 'astill2012' }), h(Ref, { id: 'eirich2022' }), h(Ref, { id: 'wood2020' }), h(Ref, { id: 'essa1990' }), h(Ref, { id: 'campos2026' }),
+      h('p', { className: 'muted' }, 'Weather, activity count, and Monday have no established direction for behavior, so links to them are never flagged either way.')),
+    h(Card, { title: 'Limitations' },
+      h('ul', { style: { margin: 0, paddingLeft: 18 } },
+        ['Links are not causes. One child, observational data.', 'Word lists miss sarcasm, negation chains and new phrasing; that is why disagreements go to a person.',
+          'Notes are written by different adults in different styles, so scores vary by writer.', 'Days next to each other are not independent (autocorrelation), so p-values are approximate; lagged tests share this caveat.',
+          'The 7-day chart average is centered, so the last 3 days use fewer points.', 'Nothing here is a clinical assessment.'].map(s => h('li', { key: s }, s)))));
+}
+
+// ── Password dialog ─────────────────────────────────────────────────────────
+function PasswordDialog({ title, confirmNew, error, onSubmit, onCancel }) {
+  const [a, setA] = useState(''), [b, setB] = useState(''), [busy, setBusy] = useState(false);
+  const mismatch = confirmNew && b && a !== b;
+  const tooShort = confirmNew && a.length > 0 && a.length < 8;
+  const submit = async e => { e.preventDefault(); if (mismatch || tooShort || !a) return; setBusy(true); await onSubmit(a); setBusy(false); };
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-label': title },
+    h('form', { className: 'card', onSubmit: submit },
+      h('h2', null, title),
+      confirmNew && h('p', { className: 'muted', style: { marginTop: 0 } }, 'If you forget it, the data cannot be recovered. Keep an exported copy.'),
+      h('label', { className: 'field' }, 'Password', h('input', { type: 'password', autoFocus: true, autoComplete: confirmNew ? 'new-password' : 'current-password', value: a, onChange: e => setA(e.target.value) })),
+      confirmNew && h('label', { className: 'field', style: { marginTop: 8 } }, 'Repeat password', h('input', { type: 'password', autoComplete: 'new-password', value: b, onChange: e => setB(e.target.value) })),
+      (error || mismatch || tooShort) && h('p', { style: { color: 'var(--bad)', fontSize: 13 } }, error || (mismatch ? 'Passwords do not match' : 'At least 8 characters')),
+      h('div', { className: 'row', style: { marginTop: 12, justifyContent: 'flex-end' } },
+        onCancel && h('button', { type: 'button', className: 'btn', onClick: onCancel }, 'Cancel'),
+        h('button', { type: 'submit', className: 'btn primary', disabled: busy || !a || mismatch || tooShort }, busy ? 'Working…' : 'OK'))));
+}

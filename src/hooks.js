@@ -1,0 +1,112 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// HOOKS — side effects kept out of App: toast, auto-save, online scoring
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function useToast() {
+  const [msg, setMsg] = useState(null);
+  const timer = useRef(null);
+  const toast = useCallback(m => { setMsg(m); clearTimeout(timer.current); timer.current = setTimeout(() => setMsg(null), 3500); }, []);
+  return [msg, toast];
+}
+
+// Debounced save to this browser; never later than 8 s after the first unsaved change
+// (background scoring changes state continuously and would otherwise starve the debounce).
+function useAutoSave({ phase, entries, settings, isSample, password }) {
+  const [saveState, setSaveState] = useState('');
+  const first = useRef(true), lastSave = useRef(0);
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    if (first.current) { first.current = false; lastSave.current = Date.now(); return; }
+    setSaveState('Saving…');
+    const wait = Math.max(0, Math.min(SAVE_DEBOUNCE_MS, lastSave.current + 8000 - Date.now()));
+    const id = setTimeout(() => {
+      lastSave.current = Date.now();
+      Storage.save(entries, { ...settings, isSample }, password)
+        .then(() => setSaveState('Saved'))
+        .catch(e => setSaveState('Not saved: ' + (e.name === 'QuotaExceededError' ? 'storage full' : e.message)));
+    }, wait);
+    return () => clearTimeout(id);
+  }, [entries, settings, password, phase]);
+  return saveState;
+}
+
+// Online engine (Claude or Gemini): one note per run, cached by hash in entry.ai[key]; turns itself off on error
+function useOnlineScoring({ phase, notes, entries, settings, setEntries, setSettings, toast }) {
+  const busy = useRef(false);
+  useEffect(() => {
+    const oe = ONLINE[settings.onlineEngine], okey = oe && settings[oe.keyField], omodel = oe && settings[oe.modelField];
+    if (phase !== 'ready' || !oe || !okey || busy.current) return;
+    (async () => {
+      busy.current = true;
+      try {
+        for (const n of notes) {
+          const hash = await Crypto.sha256(n.kind + '|' + n.text);
+          const cached = entries[n.ds].ai[n.key];
+          if (cached && cached.hash === hash && cached.model === omodel && cached.engine === settings.onlineEngine) continue;
+          const r = await Scorer.online(n.text, { kind: n.kind, label: n.label }, settings);
+          r.hash = hash; delete r.ms; delete r.usage;
+          setEntries(prev => ({ ...prev, [n.ds]: { ...prev[n.ds], ai: { ...prev[n.ds].ai, [n.key]: r } } }));   // no _u: a cache, not an edit
+          break;   // one per effect run; the state change schedules the next
+        }
+      } catch (e) { toast(oe.label + ': ' + e.message + ' · online engine turned off'); setSettings(s => ({ ...s, onlineEngine: 'none' })); }
+      finally { busy.current = false; }
+    })();
+  }, [notes, settings.onlineEngine, settings.apiKey, settings.geminiKey, settings.claudeModel, settings.geminiModel, phase]);
+}
+
+// Shared storage: pull → merge (newest day wins) → push dirty days; settings the same way. Only with a password, never pushes sample data.
+function useSharedSync({ phase, entries, settings, isSample, password, setEntries, setSettings, setIsSample, toast }) {
+  const a = Sync.adapter;
+  const [state, setState] = useState({ status: a.kind === 'local' ? 'unavailable' : 'signed-out', user: null, vault: null, last: null, error: null, pwOk: null, vaults: [] });
+  const ref = useRef({}); ref.current = { entries, settings, isSample, password };
+  const synced = useRef({}), since = useRef(null), busy = useRef(false), pwChecked = useRef(null);
+  const refresh = (patch) => setState(s => ({ ...s, user: a.user(), vault: a.vault || null, status: !a.user() ? 'signed-out' : !a.vault ? 'no-vault' : 'ready', ...(patch || {}) }));
+
+  const run = useCallback(async () => {
+    const { entries, settings, isSample, password } = ref.current;
+    if (busy.current || !a.ready() || !password || phase !== 'ready') return;
+    busy.current = true;
+    try {
+      if (pwChecked.current !== a.vault.id + '|' + password) {
+        const ok = await a.checkPassword(password); pwChecked.current = a.vault.id + '|' + password;
+        setState(s => ({ ...s, pwOk: ok, error: ok ? null : 'Your password is not the shared log\'s password. Change it under Data & privacy to match.' }));
+        if (!ok) return;
+      }
+      const r = await a.pull(since.current, password);
+      let cur = entries, curSettings = settings;
+      if (r.days.length) {
+        const m = Sync.mergeDays(isSample ? {} : entries, r.days);   // sample data is never merged with a real shared log; it is replaced
+        for (const d of r.days) if (!m.toPush.includes(d.ds)) synced.current[d.ds] = (m.entries[d.ds] || {})._u;
+        if (m.changed) { cur = Security.validateEntries(m.entries, settings); setEntries(cur); if (isSample) setIsSample(false); }
+      }
+      if (r.settings && Sync.t(r.settings._u) > Sync.t(settings._u)) {
+        curSettings = { ...Security.validateSettings(r.settings.value), apiKey: settings.apiKey, geminiKey: settings.geminiKey, _u: r.settings.value._u || r.settings._u };
+        setSettings(curSettings);
+      }
+      if (!isSample || r.days.length) {   // never seed a shared log with made-up sample data
+        const dirty = Object.entries(cur).filter(([ds, e]) => e._u && synced.current[ds] !== e._u).map(([ds, entry]) => ({ ds, entry }));
+        const pushSettings = curSettings._u && (!r.settings || Sync.t(curSettings._u) > Sync.t(r.settings._u)) && synced.current.__settings !== curSettings._u ? Sync.shareableSettings(curSettings) : null;
+        if (dirty.length || pushSettings) await a.push(dirty, pushSettings, password);
+        for (const d of dirty) synced.current[d.ds] = d.entry._u;
+        if (pushSettings) synced.current.__settings = curSettings._u;
+      }
+      if (r.newest) since.current = r.newest;
+      setState(s => ({ ...s, last: new Date(), error: null, bad: r.bad.length }));
+    } catch (e) { setState(s => ({ ...s, error: e.message })); }
+    finally { busy.current = false; }
+  }, [phase]);
+
+  useEffect(() => { if (a.kind !== 'local' && phase === 'ready') a.resume().then(() => { refresh(); run(); }).catch(() => refresh()); }, [phase]);
+  useEffect(() => { if (!a.ready()) return; const id = setTimeout(run, 3000); return () => clearTimeout(id); }, [entries, settings, password]);
+  useEffect(() => { const id = setInterval(run, 60000); window.addEventListener('online', run); window.addEventListener('focus', run); return () => { clearInterval(id); window.removeEventListener('online', run); window.removeEventListener('focus', run); }; }, [run]);
+
+  const wrap = fn => async (...args) => { try { const r = await fn(...args); refresh(); since.current = null; synced.current = {}; pwChecked.current = null; run(); return r; } catch (e) { refresh({ error: e.message }); throw e; } };
+  return { state, run, kind: a.kind,
+    signIn: wrap((email, pw) => a.signIn(email, pw)),
+    signUp: async (email, pw) => { const r = await a.signUp(email, pw); refresh(); if (r === 'signed-in') { await a._loadVault(); refresh(); } return r; },
+    signOut: async () => { await a.signOut(); since.current = null; synced.current = {}; refresh(); },
+    createVault: wrap((name) => a.createVault(name, ref.current.password)),
+    joinVault: wrap(code => a.joinVault(code)),
+    chooseVault: wrap(async v => { a.useVault(v); }),
+    listVaults: async () => { const vaults = await a.vaults(); setState(s => ({ ...s, vaults })); return vaults; } };
+}
