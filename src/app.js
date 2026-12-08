@@ -14,7 +14,9 @@ function App() {
   const [view, setView] = useState('school');
   const [date, setDate] = useState('2026-12-04');           // sample opens on a school day
   const [dialog, setDialog] = useState(null);               // password dialog { title, confirmNew, error, onSubmit }
-  const [reviewing, setReviewing] = useState(null);         // { ds, key }
+  const [reviewing, setReviewing] = useState(null);
+  const [importing, setImporting] = useState(null);
+  const [preview, setPreview] = useState(false);              // one-page summary shown on screen           // import choice dialog props         // { ds, key }
   const [toastMsg, toast] = useToast();
 
   const adopt = (raw, sample) => {
@@ -85,10 +87,16 @@ function App() {
     try {
       const stored = await Storage.readFile(file);
       const apply = raw => {
-        if (!confirm('Replace the data in this browser with "' + file.name + '"? Export first if unsure.')) return;
-        const s = Security.validateSettings(raw.settings);
-        adopt({ entries: raw.entries, settings: { ...raw.settings, apiKey: settings.apiKey, geminiKey: settings.geminiKey } }, false);
-        toast('Imported ' + Object.keys(Security.validateEntries(raw.entries, s)).length + ' days');
+        const s = Security.validateSettings(raw.settings), days = Security.validateEntries(raw.entries, s), n = Object.keys(days).length;
+        const keys = { apiKey: settings.apiKey, geminiKey: settings.geminiKey, onlineVerified: settings.onlineVerified };
+        const replace = () => { adopt({ entries: days, settings: { ...raw.settings, ...keys } }, false); setImporting(null); toast('Replaced with ' + n + ' days from the file'); };
+        const merge = () => {
+          const m = Sync.mergeDays(isSample ? {} : entries, Object.entries(days).map(([ds, entry]) => ({ ds, _u: entry._u, entry })));
+          const newer = Sync.t(s._u) > Sync.t(settings._u);
+          adopt({ entries: m.entries, settings: newer ? { ...raw.settings, ...keys } : settings }, false); setImporting(null);
+          toast('Merged: ' + n + ' days from the file, ' + Object.keys(m.entries).length + ' days now' + (newer ? ', settings taken from the file' : ''));
+        };
+        setImporting({ fileName: file.name, days: n, onMerge: merge, onReplace: () => { if (confirm('Replace everything in this browser with the file? Export first if unsure.')) replace(); }, onCancel: () => setImporting(null) });
       };
       if (stored.encrypted) {
         const tryPw = async pw => { try { const r = await Storage.unpack(stored, pw); setDialog(null); apply(r); } catch { setDialog(d => ({ ...d, error: 'Wrong password' })); } };
@@ -119,14 +127,17 @@ function App() {
         id === 'iep' && review.length > 0 && h('span', { className: 'count', title: review.length + ' notes to review' }, review.length))))),
     h('main', null,
       isSample && h('div', { className: 'banner' }, 'Showing made-up sample data (Nov 2 – Dec 7, 2026). Edit anything to start your own, or erase it in Settings.'),
-      (view === 'school' || view === 'home') && h(LogView, { tab: view, entries, settings, date, setDate, updateEntry, scored, openReview, toast, status: { engine: engineStatus, shared: shared.state, password, saveState } }),
-      view === 'iep' && h(IEPView, { status, review, uncat: notes.filter(n => isUncategorized(scored[n.ds + '|' + n.key])).length, openDay, openReview }),
-      view === 'insights' && h(InsightsView, { insights, status }),
-      view === 'charts' && h(ChartsView, { rows, settings }),
-      view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared, engineStatus }),
-      view === 'research' && h(ResearchView, null),
-      h(PrintSummary, { settings, status, rows, review }),
+      !preview && (view === 'school' || view === 'home') && h(LogView, { tab: view, entries, settings, date, setDate, updateEntry, scored, openReview, toast, status: { engine: engineStatus, shared: shared.state, password, saveState } }),
+      view === 'iep' && !preview && h(IEPView, { status, review, uncat: notes.filter(n => isUncategorized(scored[n.ds + '|' + n.key])).length, openDay, openReview, onPreview: () => { setPreview(true); window.scrollTo(0, 0); } }),
+      !preview && view === 'insights' && h(InsightsView, { insights, status }),
+      !preview && view === 'charts' && h(ChartsView, { rows, settings }),
+      !preview && view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared, engineStatus }),
+      !preview && view === 'research' && h(ResearchView, null),
+      h(PrintSummary, { settings, notes, insights, review, preview, onClose: () => setPreview(false) }),
       h('p', { className: 'muted', style: { textAlign: 'center', marginTop: 24 } }, APP_NAME + ' v' + APP_VERSION + (shared.state.status === 'ready' ? ' · shared log, encrypted before upload' : ' · data stays in this browser'))),
+    importing && h(ImportDialog, importing),
+    shared.state.link && shared.state.link.needsPassword && h(PasswordDialog, { title: 'Welcome' + (shared.state.link.email ? ', ' + shared.state.link.email : '') + ' · choose your account password', confirmNew: true,
+      onSubmit: pw => shared.setAccountPassword(pw).then(() => toast('Account password set. Now set the data password under Data & privacy and enter the join code.')).catch(e => toast(e.message)), onCancel: shared.dismissLink }),
     dialog && h(PasswordDialog, { ...dialog, onCancel: dialog.onCancel || (() => setDialog(null)) }),
     reviewNote && h(ReviewDialog, { note: reviewNote, onSave: saveReview, onCancel: () => setReviewing(null) }),
     toastMsg && h('div', { className: 'toast', role: 'status' }, toastMsg));

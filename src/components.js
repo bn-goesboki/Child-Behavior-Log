@@ -67,16 +67,32 @@ function HistoryLine({ e }) {
     h('table', null, h('tbody', null, hist.slice().reverse().map((x, i) => h('tr', { key: i }, h('td', { style: { whiteSpace: 'nowrap' } }, new Date(x.at).toLocaleString()), h('td', null, x.by), h('td', { className: 'muted' }, x.f.join(', ')))))));
 }
 
-// ── Printable IEP summary: hidden on screen, the only thing shown when printing
-function PrintSummary({ settings, status, rows, review }) {
-  const last28 = rows.slice(-28), pctOf = k => { const v = last28.map(r => r[k]).filter(Number.isFinite); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
-  const first = rows.length ? rows[0].ds : null, last = rows.length ? rows[rows.length - 1].ds : null;
-  return h('section', { className: 'print-only' },
-    h('h1', null, APP_NAME + ' · ' + settings.childName), h('p', null, 'IEP goal summary' + (first ? ', ' + fmtDate(first) + ' to ' + fmtDate(last) : '') + '. Printed ' + new Date().toLocaleDateString() + '. Scored from teacher and parent notes; a chance is met with ' + IEP_CRITERION.maxPrompts + ' or fewer adult prompts; a goal is met at ' + IEP_CRITERION.needed + ' of the last ' + IEP_CRITERION.window + ' chances.'),
-    h('table', null, h('thead', null, h('tr', null, h('th', null, 'Goal'), h('th', null, 'Status'), h('th', null, 'Last ' + IEP_CRITERION.window), h('th', null, 'Overall'), h('th', null, 'Last 4 weeks'), h('th', null, 'Chances'))),
-      h('tbody', null, status.map(g => h('tr', { key: g.id }, h('td', null, g.label), h('td', null, STATUS[g.status][1]), h('td', null, g.total ? g.hits + ' of ' + g.last.length : '—'), h('td', null, g.total ? g.rate + '%' : '—'), h('td', null, pctOf(g.id) === null ? '—' : pctOf(g.id) + '%'), h('td', null, g.total + ' on ' + g.days + ' days'))))),
-    h('p', null, 'Mood (all notes, 0–100), last 4 weeks: ' + (pctOf('mood') ?? '—') + '. School-day average of goals met, last 4 weeks: ' + (pctOf('overall') ?? '—') + '%. Notes awaiting a human decision: ' + review.length + '.'),
-    h('p', { className: 'muted' }, 'Severity scale 0 met, 1 mild, 2 moderate, 3 severe. Methods and references: Research tab of the app.'));
+// ── Printable one-page summary: school and home side by side, problem / no problem per block, streaks, trend bars, pattern lines
+function PrintSummary({ settings, notes, insights, review, preview, onClose }) {
+  const sum = useMemo(() => blockSummary(notes, settings, 28), [notes, settings]);
+  const lines = useMemo(() => insightSentences(insights, 3), [insights]);
+  const Side = ({ title, data }) => h('div', { className: 'ps-side' },
+    h('h2', null, title),
+    h('div', { className: 'ps-bars', 'aria-label': 'Weekly problem rate, last 8 weeks' }, data.weekly.map((w, i) => h('div', { key: i, className: 'ps-bar', title: fmtDate(w.from) + ' – ' + fmtDate(w.to) + ': ' + (w.pct === null ? 'no notes' : w.pct + '% of notes had a problem (' + w.n + ')') },
+      h('div', { className: 'ps-fill', style: { height: (w.pct === null ? 0 : Math.max(2, w.pct)) + '%' } }), h('span', null, w.pct === null ? '–' : w.pct)))),
+    h('div', { className: 'muted', style: { fontSize: 11, marginBottom: 4 } }, 'Bars: share of notes with a problem, each of the last 8 weeks (oldest left).'),
+    h('table', null, h('thead', null, h('tr', null, h('th', null, 'Block'), h('th', null, 'Noted'), h('th', null, 'Problems'), h('th', null, 'Share'), h('th', null, 'Change'), h('th', null, 'Current run'))),
+      h('tbody', null, data.blocks.map(b => h('tr', { key: b.id },
+        h('td', null, b.label), h('td', null, b.noted || '–'), h('td', null, b.noted ? b.problems : '–'),
+        h('td', null, b.pct === null ? '–' : h('span', { className: 'ps-share' }, h('span', { className: 'ps-sharefill', style: { width: b.pct + '%' } }), h('span', { className: 'ps-txt' }, b.pct + '%'))),
+        h('td', null, b.pct === null || b.prevPct === null ? '–' : (b.pct - b.prevPct === 0 ? 'same' : (b.pct < b.prevPct ? '▼ ' : '▲ ') + Math.abs(b.pct - b.prevPct) + ' pts')),
+        h('td', null, b.streak.n ? b.streak.n + ' ' + (b.streak.kind === 'good' ? 'good' : 'problem') + (b.streak.n > 1 ? ' days' : ' day') + (b.streak.n >= 3 ? ' since ' + fmtDate(b.streak.since) : '') : '–'))))));
+  const streaks = [...sum.school.blocks.map(b => ({ ...b, side: 'School' })), ...sum.home.blocks.map(b => ({ ...b, side: 'Home' }))].filter(b => b.streak.n >= 3).sort((a, b) => (a.streak.kind === 'problem' ? 0 : 1) - (b.streak.kind === 'problem' ? 0 : 1) || b.streak.n - a.streak.n).slice(0, 6);
+  return h('section', { className: 'print-only' + (preview ? ' preview' : '') },
+    preview && h('div', { className: 'row no-print', style: { marginBottom: 8 } }, h('button', { className: 'btn primary', onClick: () => window.print() }, 'Print'), h('button', { className: 'btn', onClick: onClose }, 'Close preview')),
+    h('h1', null, settings.childName + ' · behavior summary'),
+    h('p', null, fmtDate(sum.start) + ' to ' + fmtDate(sum.end) + ' (last 4 weeks), printed ' + new Date().toLocaleDateString() + '. Each note is read as "problem" or "no problem" for that block of the day; no prompt counts are recorded. ' + review.length + ' note(s) still await a decision.'),
+    h('div', { className: 'ps-cols' }, h(Side, { title: 'School', data: sum.school }), h(Side, { title: 'Home', data: sum.home })),
+    h('h2', null, 'Runs worth noticing'),
+    streaks.length ? h('ul', null, streaks.map(b => h('li', { key: b.side + b.id }, b.side + ' · ' + b.label + ': ' + b.streak.n + ' ' + b.streak.kind + ' days in a row since ' + fmtDate(b.streak.since) + (b.longestProblem >= 3 && b.streak.kind !== 'problem' ? ' (longest problem run so far: ' + b.longestProblem + ')' : '')))) : h('p', { className: 'muted' }, 'No block has 3 or more consecutive days of the same outcome right now.'),
+    h('h2', null, 'Patterns (executive summary)'),
+    h('ul', null, lines.map((l, i) => h('li', { key: i }, l))),
+    h('p', { className: 'muted', style: { fontSize: 11 } }, 'Patterns are rank correlations across days with a false-discovery correction and a check for a third factor; strength bands Low 0–30, Medium 31–69, High 70–100. They show association, not cause. Methods and references: Research tab.'));
 }
 
 // ── Status bar: always visible on School and Home, no toast to miss
@@ -196,9 +212,9 @@ function ReviewDialog({ note, onSave, onCancel }) {
 }
 
 // ── IEP goals ───────────────────────────────────────────────────────────────
-function IEPView({ status, review, uncat, openDay, openReview }) {
+function IEPView({ status, review, uncat, openDay, openReview, onPreview }) {
   return h(React.Fragment, null,
-    h('div', { className: 'row', style: { marginBottom: 8 } }, h('button', { className: 'btn sm', onClick: () => window.print() }, 'Print summary'), h('span', { className: 'muted' }, 'One page for an IEP meeting: goal table, last 4 weeks, mood.')),
+    h('div', { className: 'row', style: { marginBottom: 8 } }, h('button', { className: 'btn sm', onClick: onPreview }, 'One-page summary'), h('span', { className: 'muted' }, 'School and home side by side, problem or no problem per block, runs, patterns. Preview, then print.')),
     h('p', { className: 'muted', style: { marginTop: 0 } }, 'Goal is met when ' + IEP_CRITERION.needed + ' of the last ' + IEP_CRITERION.window + ' chances happen with ' + IEP_CRITERION.maxPrompts + ' or fewer adult prompts. Scored from teacher and parent notes; colors show how hard the miss was.'),
     status.map(g => h('section', { key: g.id, className: 'card' },
       h('div', { className: 'goal' },
@@ -367,14 +383,14 @@ function CompareCard({ settings, notes, toast }) {
   };
   const est = m => { const mm = CLAUDE_MODELS.find(x => x.id === m); return (CLAUDE_TOKENS_PER_NOTE.input * mm.inPerM + CLAUDE_TOKENS_PER_NOTE.output * mm.outPerM) / 1e6; };
   const r = state.result;
-  return h(Card, { title: 'Compare models on your notes', right: pool.length + ' notes (' + pool.filter(n => n.human).length + ' with a human decision)' },
+  return h(Card, { title: 'Compare models on your notes', right: pool.length + ' notes (' + pool.filter(n => n.human).length + ' decided by a person)' },
     h('p', { className: 'muted', style: { marginTop: 0 } }, 'Runs both models on the same notes and reports agreement, speed and real token cost. Both calls are billed to your key; the run costs roughly $' + (pool.length * (est(CLAUDE_MODELS[0].id) + est(CLAUDE_MODELS[1].id))).toFixed(2) + '.'),
     h('div', { className: 'row' }, h('button', { className: 'btn', disabled: state.running || !pool.length || settings.onlineEngine !== 'claude' || !settings.apiKey, onClick: run }, state.running ? 'Running… ' + state.progress : 'Run comparison'),
       (settings.onlineEngine !== 'claude' || !settings.apiKey) && h('span', { className: 'muted' }, 'Claude models only; needs Claude selected above with a key.')),
     r && h('table', { style: { marginTop: 10 } },
-      h('thead', null, h('tr', null, h('th', null, 'Model'), h('th', null, 'Agrees with human'), h('th', null, 'Agrees with local engines'), h('th', null, 'Avg time'), h('th', null, 'Cost per note'), h('th', null, 'Errors'))),
+      h('thead', null, h('tr', null, h('th', null, 'Model'), h('th', null, 'Agrees with a person'), h('th', null, 'Agrees with local engines'), h('th', null, 'Avg time'), h('th', null, 'Cost per note'), h('th', null, 'Errors'))),
       h('tbody', null, CLAUDE_MODELS.map(m => { const x = r[m.id]; const cost = (x.inTok * m.inPerM + x.outTok * m.outPerM) / 1e6 / Math.max(1, x.n);
-        return h('tr', { key: m.id }, h('td', null, m.label), h('td', null, x.humanN ? Math.round(100 * x.agreeHuman / x.humanN) + '% of ' + x.humanN : 'no human decisions yet'),
+        return h('tr', { key: m.id }, h('td', null, m.label), h('td', null, x.humanN ? Math.round(100 * x.agreeHuman / x.humanN) + '% of ' + x.humanN : 'no decisions by a person yet'),
           h('td', null, x.n ? Math.round(100 * x.agreeLocal / x.n) + '%' : '—'), h('td', null, x.n ? Math.round(x.ms / x.n) + ' ms' : '—'), h('td', null, x.n ? '$' + cost.toFixed(4) : '—'), h('td', null, x.errors + (x.lastError ? ' (' + x.lastError + ')' : ''))); }))),
     r && r.pairAgree !== null && h('p', { className: 'muted' }, 'The two models agree with each other on ' + r.pairAgree + '% of notes.'));
 }
@@ -413,6 +429,9 @@ function SharedStorageCard({ shared, password, toast }) {
         st.vault.join_code && h('span', null, 'Join code'), st.vault.join_code && h('code', null, st.vault.join_code),
         h('span', null, 'Last sync'), h('span', null, st.error ? h(Badge, { kind: 'bad' }, st.error) : st.last ? st.last.toLocaleString() + (st.bad ? ' · ' + st.bad + ' day(s) could not be decrypted' : '') : 'Not yet')),
       st.vault.join_code && h('p', { className: 'muted' }, 'Give the join code and the data password to each teacher or parent. Keep both private: together they open the log.'),
+      h('div', { style: { marginTop: 8 } }, h('div', { className: 'row' }, h('strong', null, 'People on this log'), h('button', { className: 'btn sm', disabled: busy, onClick: () => go(() => shared.listMembers()) }, st.members ? 'Refresh' : 'Show')),
+        st.members && (st.members.length ? h('table', null, h('tbody', null, st.members.map((m, i) => h('tr', { key: i }, h('td', null, m.email), h('td', null, m.role), h('td', { className: 'muted' }, 'joined ' + new Date(m.joined_at).toLocaleDateString()))))) : h('p', { className: 'muted' }, 'Could not list members. If the list stays empty, run supabase/schema-v2.sql once in the Supabase SQL Editor.')),
+        h('p', { className: 'muted', style: { marginBottom: 0 } }, 'To add someone yourself: Supabase → Authentication → Users → Invite user. They get an email, click the link, land here, choose an account password, then set the data password and enter the join code. Or they create their own account on this card.')),
       h('div', { className: 'row' },
         h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.run(), 'Synced') }, 'Sync now'),
         h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.chooseVault(null)) }, 'Switch shared log'),
@@ -457,7 +476,7 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
           h('input', { type: 'password', autoComplete: 'off', className: 'grow', placeholder: o.label + ' API key (stays in this browser, never exported)', value: key, onChange: e => upd({ [o.keyField]: Security.sanitizeText(e.target.value, 200).trim(), onlineVerified: false }) }),
           h('select', { value: model, 'aria-label': 'Model', onChange: e => upd({ [o.modelField]: e.target.value, onlineVerified: false }) }, o.models.map(m => h('option', { key: m.id, value: m.id }, m.label + ' · ' + cost(m)))),
           h('button', { className: 'btn', disabled: !key || engineStatus.state === 'testing', onClick: () => { setTesting(true); Scorer.online('Good', { kind: 'lesson', label: 'UFLI' }, settings).then(r => { engineStatus.ok(r.ms); upd({ onlineVerified: true }); toast('OK: ' + model + ' answered in ' + r.ms + ' ms. Online scoring is on.'); }).catch(e => { if (e.status === 429) { engineStatus.waiting(0, (e.retryAfter || 30) * 1000, true); upd({ onlineVerified: true }); toast('Key accepted, but ' + o.label + ' is rate limiting right now. Scoring will retry on its own.'); } else { engineStatus.fail(e.message); upd({ onlineVerified: false }); toast('Failed: ' + e.message); } }).finally(() => setTesting(false)); } }, testing ? 'Testing…' : 'Test ' + id.charAt(0).toUpperCase() + id.slice(1) + ' key'),
-          h('span', { style: { width: '100%' } }, h(Badge, { kind: engineStatus.state === 'ok' ? 'ok' : engineStatus.state === 'error' ? 'bad' : 'warn' }, engineStatus.state === 'ok' ? 'Key works' : engineStatus.state === 'error' ? 'Failed' : 'Not tested yet'), ' ', h('span', { className: 'muted' }, engineStatus.msg + (engineStatus.at ? ' · ' + engineStatus.at.toLocaleTimeString() : ''))),
+          h('span', { style: { width: '100%' } }, h(Badge, { kind: engineStatus.state === 'ok' ? 'ok' : engineStatus.state === 'error' ? 'bad' : 'warn' }, engineStatus.state === 'ok' ? 'Key works' : engineStatus.state === 'limited' ? 'Key accepted · rate limited, retrying' : engineStatus.state === 'error' ? 'Failed' : 'Not tested yet'), ' ', h('span', { className: 'muted' }, engineStatus.msg + (engineStatus.at ? ' · ' + engineStatus.at.toLocaleTimeString() : ''))),
           id === 'gemini' && h('span', { className: 'muted', style: { width: '100%' } }, 'Gemini support is written from Google\'s docs and not yet tried with a live key; use the test button and tell me what it says.'));
       })(),
       h('div', { className: 'row', style: { marginTop: 10 } },
@@ -522,6 +541,17 @@ function ResearchView() {
 }
 
 // ── Password dialog ─────────────────────────────────────────────────────────
+// ── Import choice: merge (newest day wins) or replace
+function ImportDialog({ fileName, days, onMerge, onReplace, onCancel }) {
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true }, h('div', { className: 'card' },
+    h('h2', null, 'Import "' + fileName + '"'), h('p', { className: 'muted' }, days + ' day(s) in the file.'),
+    h('div', { className: 'row' },
+      h('button', { className: 'btn primary', onClick: onMerge }, 'Merge into current data'),
+      h('button', { className: 'btn danger', onClick: onReplace }, 'Replace everything'),
+      h('button', { className: 'btn', onClick: onCancel }, 'Cancel')),
+    h('p', { className: 'muted', style: { marginBottom: 0 } }, 'Merge keeps every day you already have; where both have the same day, the newer edit wins. Settings come from the file only when newer. Replace discards what is here first.')));
+}
+
 function PasswordDialog({ title, confirmNew, error, onSubmit, onCancel }) {
   const [a, setA] = useState(''), [b, setB] = useState(''), [busy, setBusy] = useState(false);
   const mismatch = confirmNew && b && a !== b;

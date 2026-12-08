@@ -104,6 +104,19 @@ class SupabaseSync {
   }
 
   async vaults() { return (await this._fetch('/rest/v1/rpc/my_vaults', { method: 'POST', body: '{}' })) || []; }
+  async members() { if (!this.vault) return []; const r = await this._fetch('/rest/v1/rpc/vault_members', { method: 'POST', body: JSON.stringify({ p_vault: this.vault.id }) }); return Array.isArray(r) ? r : []; }
+  // An invite, confirmation or password-reset link from Supabase lands here with tokens in the URL fragment. Adopt them, then clear the URL.
+  async fromLink() {
+    const frag = location.hash.startsWith('#') ? new URLSearchParams(location.hash.slice(1)) : null;
+    if (!frag || !frag.get('access_token') || !frag.get('refresh_token')) return null;
+    const type = frag.get('type') || '';
+    const me = await fetch(this.url + '/auth/v1/user', { headers: { apikey: this.anon, authorization: 'Bearer ' + frag.get('access_token') } }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!me || !me.id) return null;
+    this._setSession({ access_token: frag.get('access_token'), refresh_token: frag.get('refresh_token'), expires_in: Number(frag.get('expires_in')) || 3600, user: me });
+    history.replaceState(null, '', location.pathname + location.search);
+    return { type, email: me.email, needsPassword: type === 'invite' || type === 'recovery' || type === 'magiclink' };
+  }
+  async setAccountPassword(password) { await this._fetch('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password }) }); }
   async _loadVault() {
     const list = await this.vaults();
     this.vault = list.find(v => v.id === this.vaultId) || (list.length === 1 ? list[0] : null);

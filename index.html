@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Behavior Log</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-7uY8KwgMEfeUQPy/CZN6QdPYJ39LLNTtX4Gy4zqtUyM=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-LVnq4CZ9p7EbJGrNvDIbYgrGSPobHCR1mjKE5KE2+JA=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2563eb">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Cpath d='M28 52l14 14 30-32' stroke='white' stroke-width='10' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20width='100'%20height='100'%20rx='22'%20fill='%232563eb'/%3E%3Crect%20x='24'%20y='18'%20width='52'%20height='64'%20rx='8'%20fill='%23fff'/%3E%3Crect%20x='24'%20y='18'%20width='10'%20height='64'%20rx='4'%20fill='%23bfdbfe'/%3E%3Ccircle%20cx='29'%20cy='32'%20r='2.5'%20fill='%232563eb'/%3E%3Ccircle%20cx='29'%20cy='50'%20r='2.5'%20fill='%232563eb'/%3E%3Ccircle%20cx='29'%20cy='68'%20r='2.5'%20fill='%232563eb'/%3E%3Cpolyline%20points='42,66%2051,56%2058,61%2068,42'%20fill='none'%20stroke='%232563eb'%20stroke-width='6'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3Ccircle%20cx='68'%20cy='42'%20r='5'%20fill='%23f59e0b'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#f6f7f9;--surface:#fff;--border:#e3e6ea;--text:#111827;--sub:#4b5563;--faint:#6b7280;--accent:#2563eb;--accent-soft:#eff6ff;--input:#fff;--input-border:#d1d5db;
 --ok:#15803d;--ok-soft:#dcfce7;--mild:#a16207;--mild-soft:#fef9c3;--mod:#c2410c;--mod-soft:#ffedd5;--sev:#b91c1c;--sev-soft:#fee2e2;--warn:#b45309;--warn-soft:#fef3c7;--bad:#b91c1c;--bad-soft:#fee2e2;--muted-soft:#f3f4f6;--wk:#6d28d9;--wk-soft:#f3f0ff;color-scheme:light dark}
@@ -81,8 +81,12 @@ details summary{cursor:pointer;color:var(--sub);font-size:13px;margin-top:6px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
 .kv b{font-weight:600;color:var(--sub)}
 @media (max-width:600px){.block{grid-template-columns:1fr}.block .name{padding-top:0}.act{grid-template-columns:1fr 1fr}}
-.print-only{display:none}
-@media print{header,main>*:not(.print-only),.toast,.modal{display:none!important}.print-only{display:block}body{background:#fff;color:#000;font-size:12pt}.print-only table{width:100%;border-collapse:collapse}.print-only th,.print-only td{border:1px solid #999;padding:4px 6px;text-align:left}}
+.print-only{display:none}.print-only.preview{display:block;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
+.print-only h1{font-size:18px;margin:0 0 4px}.print-only h2{font-size:14px;margin:12px 0 6px}.print-only p,.print-only li{font-size:12px}.print-only table{width:100%;border-collapse:collapse;font-size:11px}.print-only th,.print-only td{border:1px solid #bbb;padding:3px 5px;text-align:left;vertical-align:top}
+.ps-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.ps-bars{display:flex;align-items:flex-end;gap:4px;height:48px;margin:4px 0 2px}.ps-bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:9px;color:var(--faint)}.ps-fill{width:100%;background:#2563eb;border-radius:2px 2px 0 0;min-height:0}
+.ps-share{position:relative;display:block;width:100%;min-width:52px;padding-left:3px}.ps-sharefill{position:absolute;left:0;top:0;bottom:0;background:#fecaca;border-radius:2px}.ps-share>span+*,.ps-share{isolation:isolate}.ps-share .ps-txt{position:relative;z-index:1}.print-only th{white-space:nowrap;font-size:10px}.print-only td{font-size:11px}
+@media (max-width:700px){.ps-cols{grid-template-columns:1fr}}
+@media print{header,main>*:not(.print-only),.toast,.modal,.no-print{display:none!important}.print-only{display:block;border:0;padding:0}body{background:#fff;color:#000;font-size:11pt}.ps-fill{-webkit-print-color-adjust:exact;print-color-adjust:exact}.ps-sharefill{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -111,7 +115,7 @@ const CONFIG = Object.freeze({"supabaseUrl": "https://bsnziqdxrsbondxgqckg.supab
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.5.2';
+const APP_VERSION = '0.6.0';
 const APP_NAME = 'Behavior Log';
 const SAVE_DEBOUNCE_MS = 800;
 const MIN_DAYS_FOR_INSIGHT = 10;   // days with data before a correlation is reported
@@ -729,6 +733,19 @@ class SupabaseSync {
   }
 
   async vaults() { return (await this._fetch('/rest/v1/rpc/my_vaults', { method: 'POST', body: '{}' })) || []; }
+  async members() { if (!this.vault) return []; const r = await this._fetch('/rest/v1/rpc/vault_members', { method: 'POST', body: JSON.stringify({ p_vault: this.vault.id }) }); return Array.isArray(r) ? r : []; }
+  // An invite, confirmation or password-reset link from Supabase lands here with tokens in the URL fragment. Adopt them, then clear the URL.
+  async fromLink() {
+    const frag = location.hash.startsWith('#') ? new URLSearchParams(location.hash.slice(1)) : null;
+    if (!frag || !frag.get('access_token') || !frag.get('refresh_token')) return null;
+    const type = frag.get('type') || '';
+    const me = await fetch(this.url + '/auth/v1/user', { headers: { apikey: this.anon, authorization: 'Bearer ' + frag.get('access_token') } }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!me || !me.id) return null;
+    this._setSession({ access_token: frag.get('access_token'), refresh_token: frag.get('refresh_token'), expires_in: Number(frag.get('expires_in')) || 3600, user: me });
+    history.replaceState(null, '', location.pathname + location.search);
+    return { type, email: me.email, needsPassword: type === 'invite' || type === 'recovery' || type === 'magiclink' };
+  }
+  async setAccountPassword(password) { await this._fetch('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password }) }); }
   async _loadVault() {
     const list = await this.vaults();
     this.vault = list.find(v => v.id === this.vaultId) || (list.length === 1 ? list[0] : null);
@@ -9562,6 +9579,44 @@ function computeInsights(rows, settings) {
   return { tests, flags };
 }
 
+// ── Block summary for the one-page report: problem / no problem per block, weekly trend, streaks ──
+// A note is a "problem" when any goal has severity > 0, or when its tone is negative and no goal was named.
+const isProblem = n => Object.values(n.goals).some(g => g.severity > 0) || (!Object.keys(n.goals).length && n.score <= -NEUTRAL_BAND);
+
+function blockSummary(notes, settings, days, today) {
+  const end = today || todayStr(), start = addDays(end, -(days - 1)), prevStart = addDays(start, -days);
+  const side = (blocks, prefix) => blocks.filter(b => b.active).map(b => {
+    const all = notes.filter(n => n.key === prefix + b.id).sort((x, y) => x.ds.localeCompare(y.ds));
+    const win = all.filter(n => n.ds >= start && n.ds <= end), prev = all.filter(n => n.ds >= prevStart && n.ds < start);
+    const probs = win.filter(isProblem).length, prevProbs = prev.filter(isProblem).length;
+    // current streak: most recent logged days in a row with the same outcome
+    let streak = { kind: null, n: 0, since: null };
+    for (let i = all.length - 1; i >= 0; i--) { const k = isProblem(all[i]) ? 'problem' : 'good'; if (!streak.kind) streak.kind = k; if (k !== streak.kind) break; streak.n++; streak.since = all[i].ds; }
+    let longestProblem = 0, run = 0; for (const n of all) { run = isProblem(n) ? run + 1 : 0; longestProblem = Math.max(longestProblem, run); }
+    return { id: b.id, label: b.label, noted: win.length, problems: probs, pct: win.length ? Math.round(100 * probs / win.length) : null,
+      prevPct: prev.length ? Math.round(100 * prevProbs / prev.length) : null, streak, longestProblem };
+  });
+  // weekly problem % for the last 8 weeks, per side, for a small bar chart
+  const weekly = prefixes => { const out = []; for (let w = 7; w >= 0; w--) { const e = addDays(end, -7 * w), s = addDays(e, -6); const ns = notes.filter(n => prefixes.some(p => n.key.startsWith(p)) && n.ds >= s && n.ds <= e); out.push({ from: s, to: e, n: ns.length, pct: ns.length ? Math.round(100 * ns.filter(isProblem).length / ns.length) : null }); } return out; };
+  return { start, end, days,
+    school: { blocks: side(settings.blocks, 'b:'), weekly: weekly(['b:']) },
+    home: { blocks: side(settings.homeBlocks, 'h:'), weekly: weekly(['h:', 'a:', 'home']) } };
+}
+
+// Plain-language one-liners for the report: the strongest reliable links, else what is still needed
+function insightSentences(insights, max) {
+  const sig = insights.tests.filter(t => t.sig && !t.confound).slice(0, max || 3);
+  const say = t => {
+    const what = t.pred.binary ? t.pred.label : (t.pred.more || 'More') + ' ' + t.pred.label.toLowerCase().replace(/ \(.*\)/, '');
+    const lag = t.lag ? ' the day before' : '';
+    const out = t.out.id === 'overall' ? 'school goals overall' : t.out.id === 'mood' ? 'mood' : t.out.label.toLowerCase();
+    return what + lag + ' goes with ' + (t.rho > 0 ? 'better ' : 'worse ') + out + ' (' + String(t.band.label || t.band).toLowerCase() + ' strength, ' + t.n + ' days' + (t.direction === 'unexpected' ? ', opposite of what research usually finds' : '') + ').';
+  };
+  if (sig.length) return sig.map(say);
+  const weak = insights.tests[0];
+  return [insights.flags.length ? 'Not enough days yet for reliable patterns (' + MIN_DAYS_FOR_INSIGHT + ' needed per measure).' : 'No reliable link found yet' + (weak ? '; strongest hint so far: ' + say(weak).replace(/\($/, '') : '.')];
+}
+
 
 // === sample.js ===
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9705,16 +9760,32 @@ function HistoryLine({ e }) {
     h('table', null, h('tbody', null, hist.slice().reverse().map((x, i) => h('tr', { key: i }, h('td', { style: { whiteSpace: 'nowrap' } }, new Date(x.at).toLocaleString()), h('td', null, x.by), h('td', { className: 'muted' }, x.f.join(', ')))))));
 }
 
-// ── Printable IEP summary: hidden on screen, the only thing shown when printing
-function PrintSummary({ settings, status, rows, review }) {
-  const last28 = rows.slice(-28), pctOf = k => { const v = last28.map(r => r[k]).filter(Number.isFinite); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
-  const first = rows.length ? rows[0].ds : null, last = rows.length ? rows[rows.length - 1].ds : null;
-  return h('section', { className: 'print-only' },
-    h('h1', null, APP_NAME + ' · ' + settings.childName), h('p', null, 'IEP goal summary' + (first ? ', ' + fmtDate(first) + ' to ' + fmtDate(last) : '') + '. Printed ' + new Date().toLocaleDateString() + '. Scored from teacher and parent notes; a chance is met with ' + IEP_CRITERION.maxPrompts + ' or fewer adult prompts; a goal is met at ' + IEP_CRITERION.needed + ' of the last ' + IEP_CRITERION.window + ' chances.'),
-    h('table', null, h('thead', null, h('tr', null, h('th', null, 'Goal'), h('th', null, 'Status'), h('th', null, 'Last ' + IEP_CRITERION.window), h('th', null, 'Overall'), h('th', null, 'Last 4 weeks'), h('th', null, 'Chances'))),
-      h('tbody', null, status.map(g => h('tr', { key: g.id }, h('td', null, g.label), h('td', null, STATUS[g.status][1]), h('td', null, g.total ? g.hits + ' of ' + g.last.length : '—'), h('td', null, g.total ? g.rate + '%' : '—'), h('td', null, pctOf(g.id) === null ? '—' : pctOf(g.id) + '%'), h('td', null, g.total + ' on ' + g.days + ' days'))))),
-    h('p', null, 'Mood (all notes, 0–100), last 4 weeks: ' + (pctOf('mood') ?? '—') + '. School-day average of goals met, last 4 weeks: ' + (pctOf('overall') ?? '—') + '%. Notes awaiting a human decision: ' + review.length + '.'),
-    h('p', { className: 'muted' }, 'Severity scale 0 met, 1 mild, 2 moderate, 3 severe. Methods and references: Research tab of the app.'));
+// ── Printable one-page summary: school and home side by side, problem / no problem per block, streaks, trend bars, pattern lines
+function PrintSummary({ settings, notes, insights, review, preview, onClose }) {
+  const sum = useMemo(() => blockSummary(notes, settings, 28), [notes, settings]);
+  const lines = useMemo(() => insightSentences(insights, 3), [insights]);
+  const Side = ({ title, data }) => h('div', { className: 'ps-side' },
+    h('h2', null, title),
+    h('div', { className: 'ps-bars', 'aria-label': 'Weekly problem rate, last 8 weeks' }, data.weekly.map((w, i) => h('div', { key: i, className: 'ps-bar', title: fmtDate(w.from) + ' – ' + fmtDate(w.to) + ': ' + (w.pct === null ? 'no notes' : w.pct + '% of notes had a problem (' + w.n + ')') },
+      h('div', { className: 'ps-fill', style: { height: (w.pct === null ? 0 : Math.max(2, w.pct)) + '%' } }), h('span', null, w.pct === null ? '–' : w.pct)))),
+    h('div', { className: 'muted', style: { fontSize: 11, marginBottom: 4 } }, 'Bars: share of notes with a problem, each of the last 8 weeks (oldest left).'),
+    h('table', null, h('thead', null, h('tr', null, h('th', null, 'Block'), h('th', null, 'Noted'), h('th', null, 'Problems'), h('th', null, 'Share'), h('th', null, 'Change'), h('th', null, 'Current run'))),
+      h('tbody', null, data.blocks.map(b => h('tr', { key: b.id },
+        h('td', null, b.label), h('td', null, b.noted || '–'), h('td', null, b.noted ? b.problems : '–'),
+        h('td', null, b.pct === null ? '–' : h('span', { className: 'ps-share' }, h('span', { className: 'ps-sharefill', style: { width: b.pct + '%' } }), h('span', { className: 'ps-txt' }, b.pct + '%'))),
+        h('td', null, b.pct === null || b.prevPct === null ? '–' : (b.pct - b.prevPct === 0 ? 'same' : (b.pct < b.prevPct ? '▼ ' : '▲ ') + Math.abs(b.pct - b.prevPct) + ' pts')),
+        h('td', null, b.streak.n ? b.streak.n + ' ' + (b.streak.kind === 'good' ? 'good' : 'problem') + (b.streak.n > 1 ? ' days' : ' day') + (b.streak.n >= 3 ? ' since ' + fmtDate(b.streak.since) : '') : '–'))))));
+  const streaks = [...sum.school.blocks.map(b => ({ ...b, side: 'School' })), ...sum.home.blocks.map(b => ({ ...b, side: 'Home' }))].filter(b => b.streak.n >= 3).sort((a, b) => (a.streak.kind === 'problem' ? 0 : 1) - (b.streak.kind === 'problem' ? 0 : 1) || b.streak.n - a.streak.n).slice(0, 6);
+  return h('section', { className: 'print-only' + (preview ? ' preview' : '') },
+    preview && h('div', { className: 'row no-print', style: { marginBottom: 8 } }, h('button', { className: 'btn primary', onClick: () => window.print() }, 'Print'), h('button', { className: 'btn', onClick: onClose }, 'Close preview')),
+    h('h1', null, settings.childName + ' · behavior summary'),
+    h('p', null, fmtDate(sum.start) + ' to ' + fmtDate(sum.end) + ' (last 4 weeks), printed ' + new Date().toLocaleDateString() + '. Each note is read as "problem" or "no problem" for that block of the day; no prompt counts are recorded. ' + review.length + ' note(s) still await a decision.'),
+    h('div', { className: 'ps-cols' }, h(Side, { title: 'School', data: sum.school }), h(Side, { title: 'Home', data: sum.home })),
+    h('h2', null, 'Runs worth noticing'),
+    streaks.length ? h('ul', null, streaks.map(b => h('li', { key: b.side + b.id }, b.side + ' · ' + b.label + ': ' + b.streak.n + ' ' + b.streak.kind + ' days in a row since ' + fmtDate(b.streak.since) + (b.longestProblem >= 3 && b.streak.kind !== 'problem' ? ' (longest problem run so far: ' + b.longestProblem + ')' : '')))) : h('p', { className: 'muted' }, 'No block has 3 or more consecutive days of the same outcome right now.'),
+    h('h2', null, 'Patterns (executive summary)'),
+    h('ul', null, lines.map((l, i) => h('li', { key: i }, l))),
+    h('p', { className: 'muted', style: { fontSize: 11 } }, 'Patterns are rank correlations across days with a false-discovery correction and a check for a third factor; strength bands Low 0–30, Medium 31–69, High 70–100. They show association, not cause. Methods and references: Research tab.'));
 }
 
 // ── Status bar: always visible on School and Home, no toast to miss
@@ -9834,9 +9905,9 @@ function ReviewDialog({ note, onSave, onCancel }) {
 }
 
 // ── IEP goals ───────────────────────────────────────────────────────────────
-function IEPView({ status, review, uncat, openDay, openReview }) {
+function IEPView({ status, review, uncat, openDay, openReview, onPreview }) {
   return h(React.Fragment, null,
-    h('div', { className: 'row', style: { marginBottom: 8 } }, h('button', { className: 'btn sm', onClick: () => window.print() }, 'Print summary'), h('span', { className: 'muted' }, 'One page for an IEP meeting: goal table, last 4 weeks, mood.')),
+    h('div', { className: 'row', style: { marginBottom: 8 } }, h('button', { className: 'btn sm', onClick: onPreview }, 'One-page summary'), h('span', { className: 'muted' }, 'School and home side by side, problem or no problem per block, runs, patterns. Preview, then print.')),
     h('p', { className: 'muted', style: { marginTop: 0 } }, 'Goal is met when ' + IEP_CRITERION.needed + ' of the last ' + IEP_CRITERION.window + ' chances happen with ' + IEP_CRITERION.maxPrompts + ' or fewer adult prompts. Scored from teacher and parent notes; colors show how hard the miss was.'),
     status.map(g => h('section', { key: g.id, className: 'card' },
       h('div', { className: 'goal' },
@@ -10005,14 +10076,14 @@ function CompareCard({ settings, notes, toast }) {
   };
   const est = m => { const mm = CLAUDE_MODELS.find(x => x.id === m); return (CLAUDE_TOKENS_PER_NOTE.input * mm.inPerM + CLAUDE_TOKENS_PER_NOTE.output * mm.outPerM) / 1e6; };
   const r = state.result;
-  return h(Card, { title: 'Compare models on your notes', right: pool.length + ' notes (' + pool.filter(n => n.human).length + ' with a human decision)' },
+  return h(Card, { title: 'Compare models on your notes', right: pool.length + ' notes (' + pool.filter(n => n.human).length + ' decided by a person)' },
     h('p', { className: 'muted', style: { marginTop: 0 } }, 'Runs both models on the same notes and reports agreement, speed and real token cost. Both calls are billed to your key; the run costs roughly $' + (pool.length * (est(CLAUDE_MODELS[0].id) + est(CLAUDE_MODELS[1].id))).toFixed(2) + '.'),
     h('div', { className: 'row' }, h('button', { className: 'btn', disabled: state.running || !pool.length || settings.onlineEngine !== 'claude' || !settings.apiKey, onClick: run }, state.running ? 'Running… ' + state.progress : 'Run comparison'),
       (settings.onlineEngine !== 'claude' || !settings.apiKey) && h('span', { className: 'muted' }, 'Claude models only; needs Claude selected above with a key.')),
     r && h('table', { style: { marginTop: 10 } },
-      h('thead', null, h('tr', null, h('th', null, 'Model'), h('th', null, 'Agrees with human'), h('th', null, 'Agrees with local engines'), h('th', null, 'Avg time'), h('th', null, 'Cost per note'), h('th', null, 'Errors'))),
+      h('thead', null, h('tr', null, h('th', null, 'Model'), h('th', null, 'Agrees with a person'), h('th', null, 'Agrees with local engines'), h('th', null, 'Avg time'), h('th', null, 'Cost per note'), h('th', null, 'Errors'))),
       h('tbody', null, CLAUDE_MODELS.map(m => { const x = r[m.id]; const cost = (x.inTok * m.inPerM + x.outTok * m.outPerM) / 1e6 / Math.max(1, x.n);
-        return h('tr', { key: m.id }, h('td', null, m.label), h('td', null, x.humanN ? Math.round(100 * x.agreeHuman / x.humanN) + '% of ' + x.humanN : 'no human decisions yet'),
+        return h('tr', { key: m.id }, h('td', null, m.label), h('td', null, x.humanN ? Math.round(100 * x.agreeHuman / x.humanN) + '% of ' + x.humanN : 'no decisions by a person yet'),
           h('td', null, x.n ? Math.round(100 * x.agreeLocal / x.n) + '%' : '—'), h('td', null, x.n ? Math.round(x.ms / x.n) + ' ms' : '—'), h('td', null, x.n ? '$' + cost.toFixed(4) : '—'), h('td', null, x.errors + (x.lastError ? ' (' + x.lastError + ')' : ''))); }))),
     r && r.pairAgree !== null && h('p', { className: 'muted' }, 'The two models agree with each other on ' + r.pairAgree + '% of notes.'));
 }
@@ -10051,6 +10122,9 @@ function SharedStorageCard({ shared, password, toast }) {
         st.vault.join_code && h('span', null, 'Join code'), st.vault.join_code && h('code', null, st.vault.join_code),
         h('span', null, 'Last sync'), h('span', null, st.error ? h(Badge, { kind: 'bad' }, st.error) : st.last ? st.last.toLocaleString() + (st.bad ? ' · ' + st.bad + ' day(s) could not be decrypted' : '') : 'Not yet')),
       st.vault.join_code && h('p', { className: 'muted' }, 'Give the join code and the data password to each teacher or parent. Keep both private: together they open the log.'),
+      h('div', { style: { marginTop: 8 } }, h('div', { className: 'row' }, h('strong', null, 'People on this log'), h('button', { className: 'btn sm', disabled: busy, onClick: () => go(() => shared.listMembers()) }, st.members ? 'Refresh' : 'Show')),
+        st.members && (st.members.length ? h('table', null, h('tbody', null, st.members.map((m, i) => h('tr', { key: i }, h('td', null, m.email), h('td', null, m.role), h('td', { className: 'muted' }, 'joined ' + new Date(m.joined_at).toLocaleDateString()))))) : h('p', { className: 'muted' }, 'Could not list members. If the list stays empty, run supabase/schema-v2.sql once in the Supabase SQL Editor.')),
+        h('p', { className: 'muted', style: { marginBottom: 0 } }, 'To add someone yourself: Supabase → Authentication → Users → Invite user. They get an email, click the link, land here, choose an account password, then set the data password and enter the join code. Or they create their own account on this card.')),
       h('div', { className: 'row' },
         h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.run(), 'Synced') }, 'Sync now'),
         h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.chooseVault(null)) }, 'Switch shared log'),
@@ -10095,7 +10169,7 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
           h('input', { type: 'password', autoComplete: 'off', className: 'grow', placeholder: o.label + ' API key (stays in this browser, never exported)', value: key, onChange: e => upd({ [o.keyField]: Security.sanitizeText(e.target.value, 200).trim(), onlineVerified: false }) }),
           h('select', { value: model, 'aria-label': 'Model', onChange: e => upd({ [o.modelField]: e.target.value, onlineVerified: false }) }, o.models.map(m => h('option', { key: m.id, value: m.id }, m.label + ' · ' + cost(m)))),
           h('button', { className: 'btn', disabled: !key || engineStatus.state === 'testing', onClick: () => { setTesting(true); Scorer.online('Good', { kind: 'lesson', label: 'UFLI' }, settings).then(r => { engineStatus.ok(r.ms); upd({ onlineVerified: true }); toast('OK: ' + model + ' answered in ' + r.ms + ' ms. Online scoring is on.'); }).catch(e => { if (e.status === 429) { engineStatus.waiting(0, (e.retryAfter || 30) * 1000, true); upd({ onlineVerified: true }); toast('Key accepted, but ' + o.label + ' is rate limiting right now. Scoring will retry on its own.'); } else { engineStatus.fail(e.message); upd({ onlineVerified: false }); toast('Failed: ' + e.message); } }).finally(() => setTesting(false)); } }, testing ? 'Testing…' : 'Test ' + id.charAt(0).toUpperCase() + id.slice(1) + ' key'),
-          h('span', { style: { width: '100%' } }, h(Badge, { kind: engineStatus.state === 'ok' ? 'ok' : engineStatus.state === 'error' ? 'bad' : 'warn' }, engineStatus.state === 'ok' ? 'Key works' : engineStatus.state === 'error' ? 'Failed' : 'Not tested yet'), ' ', h('span', { className: 'muted' }, engineStatus.msg + (engineStatus.at ? ' · ' + engineStatus.at.toLocaleTimeString() : ''))),
+          h('span', { style: { width: '100%' } }, h(Badge, { kind: engineStatus.state === 'ok' ? 'ok' : engineStatus.state === 'error' ? 'bad' : 'warn' }, engineStatus.state === 'ok' ? 'Key works' : engineStatus.state === 'limited' ? 'Key accepted · rate limited, retrying' : engineStatus.state === 'error' ? 'Failed' : 'Not tested yet'), ' ', h('span', { className: 'muted' }, engineStatus.msg + (engineStatus.at ? ' · ' + engineStatus.at.toLocaleTimeString() : ''))),
           id === 'gemini' && h('span', { className: 'muted', style: { width: '100%' } }, 'Gemini support is written from Google\'s docs and not yet tried with a live key; use the test button and tell me what it says.'));
       })(),
       h('div', { className: 'row', style: { marginTop: 10 } },
@@ -10160,6 +10234,17 @@ function ResearchView() {
 }
 
 // ── Password dialog ─────────────────────────────────────────────────────────
+// ── Import choice: merge (newest day wins) or replace
+function ImportDialog({ fileName, days, onMerge, onReplace, onCancel }) {
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true }, h('div', { className: 'card' },
+    h('h2', null, 'Import "' + fileName + '"'), h('p', { className: 'muted' }, days + ' day(s) in the file.'),
+    h('div', { className: 'row' },
+      h('button', { className: 'btn primary', onClick: onMerge }, 'Merge into current data'),
+      h('button', { className: 'btn danger', onClick: onReplace }, 'Replace everything'),
+      h('button', { className: 'btn', onClick: onCancel }, 'Cancel')),
+    h('p', { className: 'muted', style: { marginBottom: 0 } }, 'Merge keeps every day you already have; where both have the same day, the newer edit wins. Settings come from the file only when newer. Replace discards what is here first.')));
+}
+
 function PasswordDialog({ title, confirmNew, error, onSubmit, onCancel }) {
   const [a, setA] = useState(''), [b, setB] = useState(''), [busy, setBusy] = useState(false);
   const mismatch = confirmNew && b && a !== b;
@@ -10305,7 +10390,16 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
     finally { busy.current = false; }
   }, [phase]);
 
-  useEffect(() => { if (a.kind !== 'local' && phase === 'ready') a.resume().then(() => { refresh(); run(); }).catch(() => refresh()); }, [phase]);
+  useEffect(() => {
+    if (a.kind === 'local' || phase !== 'ready') return;
+    (async () => {
+      try {
+        const link = await a.fromLink();
+        if (link) { await a._loadVault(); refresh({ link }); if (!link.needsPassword) run(); return; }
+        await a.resume(); refresh(); run();
+      } catch { refresh(); }
+    })();
+  }, [phase]);
   useEffect(() => { if (!a.ready()) return; const id = setTimeout(run, 3000); return () => clearTimeout(id); }, [entries, settings, password]);
   useEffect(() => { const id = setInterval(run, 60000); window.addEventListener('online', run); window.addEventListener('focus', run); return () => { clearInterval(id); window.removeEventListener('online', run); window.removeEventListener('focus', run); }; }, [run]);
 
@@ -10317,7 +10411,10 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
     createVault: wrap((name) => a.createVault(name, ref.current.password)),
     joinVault: wrap(code => a.joinVault(code)),
     chooseVault: wrap(async v => { a.useVault(v); }),
-    listVaults: async () => { const vaults = await a.vaults(); setState(s => ({ ...s, vaults })); return vaults; } };
+    listVaults: async () => { const vaults = await a.vaults(); setState(s => ({ ...s, vaults })); return vaults; },
+    listMembers: async () => { const members = await a.members(); setState(s => ({ ...s, members })); return members; },
+    setAccountPassword: async pw => { await a.setAccountPassword(pw); setState(s => ({ ...s, link: null })); run(); },
+    dismissLink: () => setState(s => ({ ...s, link: null })) };
 }
 
 
@@ -10338,7 +10435,9 @@ function App() {
   const [view, setView] = useState('school');
   const [date, setDate] = useState('2026-12-04');           // sample opens on a school day
   const [dialog, setDialog] = useState(null);               // password dialog { title, confirmNew, error, onSubmit }
-  const [reviewing, setReviewing] = useState(null);         // { ds, key }
+  const [reviewing, setReviewing] = useState(null);
+  const [importing, setImporting] = useState(null);
+  const [preview, setPreview] = useState(false);              // one-page summary shown on screen           // import choice dialog props         // { ds, key }
   const [toastMsg, toast] = useToast();
 
   const adopt = (raw, sample) => {
@@ -10409,10 +10508,16 @@ function App() {
     try {
       const stored = await Storage.readFile(file);
       const apply = raw => {
-        if (!confirm('Replace the data in this browser with "' + file.name + '"? Export first if unsure.')) return;
-        const s = Security.validateSettings(raw.settings);
-        adopt({ entries: raw.entries, settings: { ...raw.settings, apiKey: settings.apiKey, geminiKey: settings.geminiKey } }, false);
-        toast('Imported ' + Object.keys(Security.validateEntries(raw.entries, s)).length + ' days');
+        const s = Security.validateSettings(raw.settings), days = Security.validateEntries(raw.entries, s), n = Object.keys(days).length;
+        const keys = { apiKey: settings.apiKey, geminiKey: settings.geminiKey, onlineVerified: settings.onlineVerified };
+        const replace = () => { adopt({ entries: days, settings: { ...raw.settings, ...keys } }, false); setImporting(null); toast('Replaced with ' + n + ' days from the file'); };
+        const merge = () => {
+          const m = Sync.mergeDays(isSample ? {} : entries, Object.entries(days).map(([ds, entry]) => ({ ds, _u: entry._u, entry })));
+          const newer = Sync.t(s._u) > Sync.t(settings._u);
+          adopt({ entries: m.entries, settings: newer ? { ...raw.settings, ...keys } : settings }, false); setImporting(null);
+          toast('Merged: ' + n + ' days from the file, ' + Object.keys(m.entries).length + ' days now' + (newer ? ', settings taken from the file' : ''));
+        };
+        setImporting({ fileName: file.name, days: n, onMerge: merge, onReplace: () => { if (confirm('Replace everything in this browser with the file? Export first if unsure.')) replace(); }, onCancel: () => setImporting(null) });
       };
       if (stored.encrypted) {
         const tryPw = async pw => { try { const r = await Storage.unpack(stored, pw); setDialog(null); apply(r); } catch { setDialog(d => ({ ...d, error: 'Wrong password' })); } };
@@ -10443,14 +10548,17 @@ function App() {
         id === 'iep' && review.length > 0 && h('span', { className: 'count', title: review.length + ' notes to review' }, review.length))))),
     h('main', null,
       isSample && h('div', { className: 'banner' }, 'Showing made-up sample data (Nov 2 – Dec 7, 2026). Edit anything to start your own, or erase it in Settings.'),
-      (view === 'school' || view === 'home') && h(LogView, { tab: view, entries, settings, date, setDate, updateEntry, scored, openReview, toast, status: { engine: engineStatus, shared: shared.state, password, saveState } }),
-      view === 'iep' && h(IEPView, { status, review, uncat: notes.filter(n => isUncategorized(scored[n.ds + '|' + n.key])).length, openDay, openReview }),
-      view === 'insights' && h(InsightsView, { insights, status }),
-      view === 'charts' && h(ChartsView, { rows, settings }),
-      view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared, engineStatus }),
-      view === 'research' && h(ResearchView, null),
-      h(PrintSummary, { settings, status, rows, review }),
+      !preview && (view === 'school' || view === 'home') && h(LogView, { tab: view, entries, settings, date, setDate, updateEntry, scored, openReview, toast, status: { engine: engineStatus, shared: shared.state, password, saveState } }),
+      view === 'iep' && !preview && h(IEPView, { status, review, uncat: notes.filter(n => isUncategorized(scored[n.ds + '|' + n.key])).length, openDay, openReview, onPreview: () => { setPreview(true); window.scrollTo(0, 0); } }),
+      !preview && view === 'insights' && h(InsightsView, { insights, status }),
+      !preview && view === 'charts' && h(ChartsView, { rows, settings }),
+      !preview && view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared, engineStatus }),
+      !preview && view === 'research' && h(ResearchView, null),
+      h(PrintSummary, { settings, notes, insights, review, preview, onClose: () => setPreview(false) }),
       h('p', { className: 'muted', style: { textAlign: 'center', marginTop: 24 } }, APP_NAME + ' v' + APP_VERSION + (shared.state.status === 'ready' ? ' · shared log, encrypted before upload' : ' · data stays in this browser'))),
+    importing && h(ImportDialog, importing),
+    shared.state.link && shared.state.link.needsPassword && h(PasswordDialog, { title: 'Welcome' + (shared.state.link.email ? ', ' + shared.state.link.email : '') + ' · choose your account password', confirmNew: true,
+      onSubmit: pw => shared.setAccountPassword(pw).then(() => toast('Account password set. Now set the data password under Data & privacy and enter the join code.')).catch(e => toast(e.message)), onCancel: shared.dismissLink }),
     dialog && h(PasswordDialog, { ...dialog, onCancel: dialog.onCancel || (() => setDialog(null)) }),
     reviewNote && h(ReviewDialog, { note: reviewNote, onSave: saveReview, onCancel: () => setReviewing(null) }),
     toastMsg && h('div', { className: 'toast', role: 'status' }, toastMsg));

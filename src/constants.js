@@ -2,7 +2,7 @@
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.5.2';
+const APP_VERSION = '0.6.0';
 const APP_NAME = 'Behavior Log';
 const SAVE_DEBOUNCE_MS = 800;
 const MIN_DAYS_FOR_INSIGHT = 10;   // days with data before a correlation is reported

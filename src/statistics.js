@@ -182,3 +182,41 @@ function computeInsights(rows, settings) {
   tests.sort((a, b) => b.strength - a.strength || a.q - b.q);
   return { tests, flags };
 }
+
+// ── Block summary for the one-page report: problem / no problem per block, weekly trend, streaks ──
+// A note is a "problem" when any goal has severity > 0, or when its tone is negative and no goal was named.
+const isProblem = n => Object.values(n.goals).some(g => g.severity > 0) || (!Object.keys(n.goals).length && n.score <= -NEUTRAL_BAND);
+
+function blockSummary(notes, settings, days, today) {
+  const end = today || todayStr(), start = addDays(end, -(days - 1)), prevStart = addDays(start, -days);
+  const side = (blocks, prefix) => blocks.filter(b => b.active).map(b => {
+    const all = notes.filter(n => n.key === prefix + b.id).sort((x, y) => x.ds.localeCompare(y.ds));
+    const win = all.filter(n => n.ds >= start && n.ds <= end), prev = all.filter(n => n.ds >= prevStart && n.ds < start);
+    const probs = win.filter(isProblem).length, prevProbs = prev.filter(isProblem).length;
+    // current streak: most recent logged days in a row with the same outcome
+    let streak = { kind: null, n: 0, since: null };
+    for (let i = all.length - 1; i >= 0; i--) { const k = isProblem(all[i]) ? 'problem' : 'good'; if (!streak.kind) streak.kind = k; if (k !== streak.kind) break; streak.n++; streak.since = all[i].ds; }
+    let longestProblem = 0, run = 0; for (const n of all) { run = isProblem(n) ? run + 1 : 0; longestProblem = Math.max(longestProblem, run); }
+    return { id: b.id, label: b.label, noted: win.length, problems: probs, pct: win.length ? Math.round(100 * probs / win.length) : null,
+      prevPct: prev.length ? Math.round(100 * prevProbs / prev.length) : null, streak, longestProblem };
+  });
+  // weekly problem % for the last 8 weeks, per side, for a small bar chart
+  const weekly = prefixes => { const out = []; for (let w = 7; w >= 0; w--) { const e = addDays(end, -7 * w), s = addDays(e, -6); const ns = notes.filter(n => prefixes.some(p => n.key.startsWith(p)) && n.ds >= s && n.ds <= e); out.push({ from: s, to: e, n: ns.length, pct: ns.length ? Math.round(100 * ns.filter(isProblem).length / ns.length) : null }); } return out; };
+  return { start, end, days,
+    school: { blocks: side(settings.blocks, 'b:'), weekly: weekly(['b:']) },
+    home: { blocks: side(settings.homeBlocks, 'h:'), weekly: weekly(['h:', 'a:', 'home']) } };
+}
+
+// Plain-language one-liners for the report: the strongest reliable links, else what is still needed
+function insightSentences(insights, max) {
+  const sig = insights.tests.filter(t => t.sig && !t.confound).slice(0, max || 3);
+  const say = t => {
+    const what = t.pred.binary ? t.pred.label : (t.pred.more || 'More') + ' ' + t.pred.label.toLowerCase().replace(/ \(.*\)/, '');
+    const lag = t.lag ? ' the day before' : '';
+    const out = t.out.id === 'overall' ? 'school goals overall' : t.out.id === 'mood' ? 'mood' : t.out.label.toLowerCase();
+    return what + lag + ' goes with ' + (t.rho > 0 ? 'better ' : 'worse ') + out + ' (' + String(t.band.label || t.band).toLowerCase() + ' strength, ' + t.n + ' days' + (t.direction === 'unexpected' ? ', opposite of what research usually finds' : '') + ').';
+  };
+  if (sig.length) return sig.map(say);
+  const weak = insights.tests[0];
+  return [insights.flags.length ? 'Not enough days yet for reliable patterns (' + MIN_DAYS_FOR_INSIGHT + ' needed per measure).' : 'No reliable link found yet' + (weak ? '; strongest hint so far: ' + say(weak).replace(/\($/, '') : '.')];
+}

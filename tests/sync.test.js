@@ -27,6 +27,9 @@ function mock(r) {
   if (path === '/auth/v1/logout') return r.respond({ status: 204, headers: H });
   const me = auth(r); if (!me) return json(r, 401, { message: 'JWT missing' });
   const isMember = v => DB.members.some(m => m.vault_id === v && m.user_id === me);
+  if (path === '/auth/v1/user' && r.method() === 'GET') { const usr = Object.values(DB.users).find(x => x.id === me); return json(r, 200, { id: usr.id, email: usr.email }); }
+  if (path === '/auth/v1/user' && r.method() === 'PUT') { const usr = Object.values(DB.users).find(x => x.id === me); usr.pw = body.password; return json(r, 200, { id: usr.id, email: usr.email }); }
+  if (path === '/rest/v1/rpc/vault_members') return json(r, 200, isMember(body.p_vault) ? DB.members.filter(m => m.vault_id === body.p_vault).map(m => ({ email: Object.values(DB.users).find(u => u.id === m.user_id).email, role: m.role, joined_at: new Date().toISOString() })) : []);
   if (path === '/rest/v1/rpc/my_vaults') return json(r, 200, DB.members.filter(m => m.user_id === me).map(m => { const v = DB.vaults[m.vault_id]; return { id: v.id, name: v.name, salt: v.salt, check_blob: v.check_blob, join_code: m.role === 'owner' ? v.join_code : null, role: m.role }; }));
   if (path === '/rest/v1/rpc/create_vault') { const v = { id: uid(), name: body.p_name, salt: body.p_salt, check_blob: body.p_check, join_code: crypto.randomBytes(6).toString('hex'), created_by: me }; DB.vaults[v.id] = v; DB.members.push({ vault_id: v.id, user_id: me, role: 'owner' }); return json(r, 200, [{ id: v.id, join_code: v.join_code }]); }
   if (path === '/rest/v1/rpc/join_vault') { const v = Object.values(DB.vaults).find(x => x.join_code === body.p_code); if (!v) return json(r, 400, { message: 'no shared log has that code' }); if (!isMember(v.id)) DB.members.push({ vault_id: v.id, user_id: me, role: 'editor' }); return json(r, 200, v.id); }
@@ -103,6 +106,16 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   await settingsTab(A); await A.evaluate(() => { const inp = [...document.querySelectorAll('.card')].find(c => c.innerText.startsWith('Home routine blocks')).querySelector('tbody input'); const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(inp, 'Morning wake'); inp.dispatchEvent(new Event('input', { bubbles: true })); }); await sleep(4500);
   await B.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2500); await clickText(B, '.tabs button', 'Home'); await sleep(300);
   console.log('B first home block label:', await B.$eval('label[for=h-wakeup]', e => e.innerText));
+  await settingsTab(A); await clickText(A, 'button', 'Show'); await sleep(800);
+  console.log('A members:', await A.evaluate(() => [...document.querySelectorAll('.card')].find(c => c.innerText.startsWith('Shared storage')).innerText.match(/People on this log[\s\S]*?joined[^\n]*/)[0].replace(/\n/g, ' | ')));
+  const inv = { id: crypto.randomUUID(), email: 'aide@example.com', pw: null }; DB.users[inv.email] = inv; const ses = session(inv);
+  const D = await (async () => { const ctx = await b.createBrowserContext(); const p = await ctx.newPage(); await p.setRequestInterception(true);
+    p.on('request', r => { const u = r.url(); if (u.startsWith('https://unpkg.com/')) { const f = MAP[u.slice(18)]; return f ? r.respond({ status: 200, headers: H, contentType: 'application/javascript', body: fs.readFileSync(f) }) : r.abort(); } if (u.startsWith('https://testproj.supabase.co')) return mock(r); r.continue(); });
+    p.on('dialog', d => d.accept()); await p.goto('file://' + FILE + '#access_token=' + ses.access_token + '&refresh_token=' + ses.refresh_token + '&expires_in=3600&token_type=bearer&type=invite'); await sleep(1500); return p; })();
+  console.log('invite dialog:', await D.$eval('.modal h2', e => e.innerText).catch(() => 'none'), '| hash cleared:', await D.evaluate(() => location.hash === ''));
+  const pw2 = await D.$$('.modal input[type=password]'); await pw2[0].type('aide-pass-123'); await pw2[1].type('aide-pass-123'); await D.click('.modal button[type=submit]'); await sleep(1200);
+  console.log('invitee password stored on mock:', inv.pw, '| toast:', await D.$eval('.toast', e => e.innerText).catch(() => 'none'));
+  await settingsTab(D); console.log('invitee card:', (await cardText(D)).match(/Signed in as [^|]*/)[0]);
   console.log('local storage has account password or token in A?', await A.evaluate(() => { const d = localStorage.getItem('behavior_log_device_v1'); return { device: Object.keys(JSON.parse(d)), accountPw: Object.values(localStorage).join('').includes('account-pass') }; }));
   console.log('errors A/B/C:', A.errs, B.errs, C.errs);
   await b.close();

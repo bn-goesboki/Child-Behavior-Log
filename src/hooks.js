@@ -124,7 +124,16 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
     finally { busy.current = false; }
   }, [phase]);
 
-  useEffect(() => { if (a.kind !== 'local' && phase === 'ready') a.resume().then(() => { refresh(); run(); }).catch(() => refresh()); }, [phase]);
+  useEffect(() => {
+    if (a.kind === 'local' || phase !== 'ready') return;
+    (async () => {
+      try {
+        const link = await a.fromLink();
+        if (link) { await a._loadVault(); refresh({ link }); if (!link.needsPassword) run(); return; }
+        await a.resume(); refresh(); run();
+      } catch { refresh(); }
+    })();
+  }, [phase]);
   useEffect(() => { if (!a.ready()) return; const id = setTimeout(run, 3000); return () => clearTimeout(id); }, [entries, settings, password]);
   useEffect(() => { const id = setInterval(run, 60000); window.addEventListener('online', run); window.addEventListener('focus', run); return () => { clearInterval(id); window.removeEventListener('online', run); window.removeEventListener('focus', run); }; }, [run]);
 
@@ -136,5 +145,8 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
     createVault: wrap((name) => a.createVault(name, ref.current.password)),
     joinVault: wrap(code => a.joinVault(code)),
     chooseVault: wrap(async v => { a.useVault(v); }),
-    listVaults: async () => { const vaults = await a.vaults(); setState(s => ({ ...s, vaults })); return vaults; } };
+    listVaults: async () => { const vaults = await a.vaults(); setState(s => ({ ...s, vaults })); return vaults; },
+    listMembers: async () => { const members = await a.members(); setState(s => ({ ...s, members })); return members; },
+    setAccountPassword: async pw => { await a.setAccountPassword(pw); setState(s => ({ ...s, link: null })); run(); },
+    dismissLink: () => setState(s => ({ ...s, link: null })) };
 }
