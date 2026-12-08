@@ -88,6 +88,7 @@ const Security = {
       for (const e of ENGINES.filter(e => e.local)) out.engines[e.id] = s.engines[e.id] !== false;
     }
     out.onlineEngine = ONLINE[s.onlineEngine] ? s.onlineEngine : (s.engines && s.engines.claude === true ? 'claude' : 'none');
+    out.onlineVerified = s.onlineVerified === true;   // meaningless without the key, which never comes from a file
     for (const [id, o] of Object.entries(ONLINE)) out[o.modelField] = o.models.some(m => m.id === s[o.modelField]) ? s[o.modelField] : out[o.modelField];
     // API keys are deliberately NOT accepted from imports
     return out;

@@ -52,7 +52,7 @@ const Storage = {
 
   // Export: same format as storage; encrypted when a password is set. API key never leaves the device.
   async exportFile(entries, settings, password) {
-    const { apiKey, geminiKey, ...shareable } = settings;
+    const { apiKey, geminiKey, onlineVerified, ...shareable } = settings;
     const out = await this.pack({ entries, settings: shareable }, password, true);
     out.exportDate = new Date().toISOString();
     const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });

@@ -31,11 +31,21 @@ function useAutoSave({ phase, entries, settings, isSample, password }) {
 }
 
 // Online engine (Claude or Gemini): one note per run, cached by hash in entry.ai[key]; turns itself off on error
-function useOnlineScoring({ phase, notes, entries, settings, setEntries, setSettings, toast }) {
+// Status of the online engine for the status bar: { state: 'off'|'untested'|'ok'|'error', msg, at }
+function useEngineStatus(settings) {
+  const [st, setSt] = useState({ state: 'off', msg: '', at: null });
+  const oe = ONLINE[settings.onlineEngine], key = oe && settings[oe.keyField], model = oe && settings[oe.modelField];
+  useEffect(() => { setSt(!(oe && key) ? { state: 'off', msg: '', at: null } : settings.onlineVerified ? { state: 'ok', msg: oe.label + ' · ' + model + ' · key verified', at: null } : { state: 'untested', msg: oe.label + ' · ' + model + ' · press "Test key" in Settings; scoring starts once the key works', at: null }); }, [settings.onlineEngine, key, model, settings.onlineVerified]);
+  const ok = useCallback(ms => setSt({ state: 'ok', msg: oe.label + ' · ' + model + ' · last answer ' + ms + ' ms', at: new Date() }), [oe, model]);
+  const fail = useCallback(msg => setSt({ state: 'error', msg: (oe ? oe.label + ': ' : '') + msg, at: new Date() }), [oe]);
+  return { ...st, ok, fail };
+}
+
+function useOnlineScoring({ phase, notes, entries, settings, setEntries, setSettings, toast, engineStatus }) {
   const busy = useRef(false);
   useEffect(() => {
     const oe = ONLINE[settings.onlineEngine], okey = oe && settings[oe.keyField], omodel = oe && settings[oe.modelField];
-    if (phase !== 'ready' || !oe || !okey || busy.current) return;
+    if (phase !== 'ready' || !oe || !okey || !settings.onlineVerified || busy.current) return;   // only a key that passed "Test key" is used
     (async () => {
       busy.current = true;
       try {
@@ -44,14 +54,15 @@ function useOnlineScoring({ phase, notes, entries, settings, setEntries, setSett
           const cached = entries[n.ds].ai[n.key];
           if (cached && cached.hash === hash && cached.model === omodel && cached.engine === settings.onlineEngine) continue;
           const r = await Scorer.online(n.text, { kind: n.kind, label: n.label }, settings);
+          engineStatus.ok(r.ms);
           r.hash = hash; delete r.ms; delete r.usage;
           setEntries(prev => ({ ...prev, [n.ds]: { ...prev[n.ds], ai: { ...prev[n.ds].ai, [n.key]: r } } }));   // no _u: a cache, not an edit
           break;   // one per effect run; the state change schedules the next
         }
-      } catch (e) { toast(oe.label + ': ' + e.message + ' · online engine turned off'); setSettings(s => ({ ...s, onlineEngine: 'none' })); }
+      } catch (e) { engineStatus.fail(e.message + ' · online scoring paused; test the key again in Settings'); toast(oe.label + ': ' + e.message); setSettings(s => ({ ...s, onlineVerified: false })); }
       finally { busy.current = false; }
     })();
-  }, [notes, settings.onlineEngine, settings.apiKey, settings.geminiKey, settings.claudeModel, settings.geminiModel, phase]);
+  }, [notes, settings.onlineEngine, settings.apiKey, settings.geminiKey, settings.claudeModel, settings.geminiModel, settings.onlineVerified, phase]);
 }
 
 // Shared storage: pull → merge (newest day wins) → push dirty days; settings the same way. Only with a password, never pushes sample data.
@@ -80,7 +91,7 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
         if (m.changed) { cur = Security.validateEntries(m.entries, settings); setEntries(cur); if (isSample) setIsSample(false); }
       }
       if (r.settings && Sync.t(r.settings._u) > Sync.t(settings._u)) {
-        curSettings = { ...Security.validateSettings(r.settings.value), apiKey: settings.apiKey, geminiKey: settings.geminiKey, _u: r.settings.value._u || r.settings._u };
+        curSettings = { ...Security.validateSettings(r.settings.value), apiKey: settings.apiKey, geminiKey: settings.geminiKey, onlineVerified: settings.onlineVerified, _u: r.settings.value._u || r.settings._u };
         setSettings(curSettings);
       }
       if (!isSample || r.days.length) {   // never seed a shared log with made-up sample data

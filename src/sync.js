@@ -17,7 +17,7 @@ const Sync = {
   adapter: null,
   init() { this.adapter = CONFIG.supabaseUrl && CONFIG.supabaseAnonKey ? new SupabaseSync(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey) : new LocalSync(); return this.adapter; },
   // What leaves the device (encrypted): settings without keys or sample flag
-  shareableSettings(s) { const { apiKey, geminiKey, isSample, ...rest } = s; return rest; },
+  shareableSettings(s) { const { apiKey, geminiKey, isSample, onlineVerified, ...rest } = s; return rest; },
 
   // Per-day merge, newest `_u` wins; ties keep local. Returns { entries, toPush: [ds...], changed: bool }
   t(iso) { const n = Date.parse(iso || ''); return Number.isFinite(n) ? n : 0; },   // timestamps compare as numbers: Postgres returns +00:00, browsers write Z

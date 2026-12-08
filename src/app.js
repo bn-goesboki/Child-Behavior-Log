@@ -19,7 +19,7 @@ function App() {
 
   const adopt = (raw, sample) => {
     const s = Security.validateSettings(raw.settings);
-    if (raw.settings && typeof raw.settings.apiKey === 'string') s.apiKey = Security.sanitizeText(raw.settings.apiKey, 200);
+    for (const k of ['apiKey', 'geminiKey']) if (raw.settings && typeof raw.settings[k] === 'string') s[k] = Security.sanitizeText(raw.settings[k], 200);   // device-local keys
     setSettings(s); setEntries(Security.validateEntries(raw.entries, s)); setIsSample(!!sample); setPhase('ready');
   };
 
@@ -60,7 +60,8 @@ function App() {
   const insights = useMemo(() => computeInsights(rows, settings), [rows, settings]);
   const notesForCompare = useMemo(() => notes.map(n => ({ ...n, humanReview: entries[n.ds].reviews[n.key] || null })), [notes, entries]);
 
-  useOnlineScoring({ phase, notes, entries, settings, setEntries, setSettings, toast });
+  const engineStatus = useEngineStatus(settings);
+  useOnlineScoring({ phase, notes, entries, settings, setEntries, setSettings, toast, engineStatus });
   const shared = useSharedSync({ phase, entries, settings, isSample, password, setEntries, setSettings, setIsSample, toast });
   who.current = shared.state.user ? shared.state.user.email : 'this device';
 
@@ -86,7 +87,7 @@ function App() {
       const apply = raw => {
         if (!confirm('Replace the data in this browser with "' + file.name + '"? Export first if unsure.')) return;
         const s = Security.validateSettings(raw.settings);
-        adopt({ entries: raw.entries, settings: { ...raw.settings, apiKey: settings.apiKey } }, false);
+        adopt({ entries: raw.entries, settings: { ...raw.settings, apiKey: settings.apiKey, geminiKey: settings.geminiKey } }, false);
         toast('Imported ' + Object.keys(Security.validateEntries(raw.entries, s)).length + ' days');
       };
       if (stored.encrypted) {
@@ -118,11 +119,11 @@ function App() {
         id === 'iep' && review.length > 0 && h('span', { className: 'count', title: review.length + ' notes to review' }, review.length))))),
     h('main', null,
       isSample && h('div', { className: 'banner' }, 'Showing made-up sample data (Nov 2 – Dec 7, 2026). Edit anything to start your own, or erase it in Settings.'),
-      (view === 'school' || view === 'home') && h(LogView, { tab: view, entries, settings, date, setDate, updateEntry, scored, openReview, toast }),
+      (view === 'school' || view === 'home') && h(LogView, { tab: view, entries, settings, date, setDate, updateEntry, scored, openReview, toast, status: { engine: engineStatus, shared: shared.state, password, saveState } }),
       view === 'iep' && h(IEPView, { status, review, uncat: notes.filter(n => isUncategorized(scored[n.ds + '|' + n.key])).length, openDay, openReview }),
       view === 'insights' && h(InsightsView, { insights, status }),
       view === 'charts' && h(ChartsView, { rows, settings }),
-      view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared }),
+      view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared, engineStatus }),
       view === 'research' && h(ResearchView, null),
       h(PrintSummary, { settings, status, rows, review }),
       h('p', { className: 'muted', style: { textAlign: 'center', marginTop: 24 } }, APP_NAME + ' v' + APP_VERSION + (shared.state.status === 'ready' ? ' · shared log, encrypted before upload' : ' · data stays in this browser'))),

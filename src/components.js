@@ -79,6 +79,19 @@ function PrintSummary({ settings, status, rows, review }) {
     h('p', { className: 'muted' }, 'Severity scale 0 met, 1 mild, 2 moderate, 3 severe. Methods and references: Research tab of the app.'));
 }
 
+// ── Status bar: always visible on School and Home, no toast to miss
+function StatusBar({ status }) {
+  const { engine, shared, password, saveState } = status;
+  const eng = engine.state === 'ok' ? ['ok', 'Online engine OK'] : engine.state === 'error' ? ['bad', 'Online engine failed'] : engine.state === 'untested' ? ['warn', 'Online engine untested'] : ['', 'Offline scoring'];
+  const sh = shared.status === 'ready' ? (shared.error ? ['bad', 'Shared: problem'] : shared.last ? ['ok', 'Shared: synced ' + shared.last.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })] : ['warn', 'Shared: syncing…']) : shared.status === 'unavailable' ? ['', 'This browser only'] : ['warn', 'Shared: signed out'];
+  return h('div', { className: 'card row statusbar', role: 'status', 'aria-label': 'Status', style: { padding: '8px 12px', gap: 8 } },
+    h(Badge, { kind: eng[0], title: engine.msg || 'The three built-in engines score every note; no key needed' }, eng[1]),
+    engine.msg && h('span', { className: 'muted', style: { fontSize: 12 } }, engine.msg),
+    h(Badge, { kind: sh[0], title: shared.error || '' }, sh[1]),
+    h(Badge, { kind: password ? 'ok' : 'warn' }, password ? 'Encrypted' : 'No password'),
+    h('span', { className: 'muted', style: { marginLeft: 'auto', fontSize: 12 } }, saveState || 'Saved'));
+}
+
 // ── Log ─────────────────────────────────────────────────────────────────────
 // One list of blocks (school or home), each a free-text note with live chips
 function BlockList({ blocks, values, prefix, idPrefix, setBlock, sc, openReview, date, placeholder }) {
@@ -89,7 +102,7 @@ function BlockList({ blocks, values, prefix, idPrefix, setBlock, sc, openReview,
       (values[b.id] || '').trim() ? h(CodeChips, { r, onReview: () => openReview(date, prefix + b.id) }) : h('div', { className: 'codes' }, h('span', { className: 'muted' }, 'Skipped')))); });
 }
 
-function LogView({ tab, entries, settings, date, setDate, updateEntry, scored, openReview, toast }) {
+function LogView({ tab, entries, settings, date, setDate, updateEntry, scored, openReview, toast, status }) {
   const e = entries[date] || blankEntry();
   const school = isSchoolDay(e, date), weekend = isWeekend(date);
   const blocks = settings.blocks.filter(b => b.active), homeBlocks = settings.homeBlocks.filter(b => b.active);
@@ -113,6 +126,7 @@ function LogView({ tab, entries, settings, date, setDate, updateEntry, scored, o
       weekend ? h(Badge, { kind: 'wk' }, 'Weekend') : school ? h(Badge, { kind: 'info' }, 'School day') : h(Badge, null, 'No school'),
       h('label', { className: 'row', style: { marginLeft: 'auto', fontSize: 14 } },
         h('input', { type: 'checkbox', checked: school, onChange: ev => updateEntry(date, { school: ev.target.checked === !weekend ? null : ev.target.checked }) }), 'School today')),
+    h(StatusBar, { status }),
 
     tab === 'school' && (school ? h(Card, { title: 'School blocks', right: noted + ' of ' + blocks.length + ' blocks noted' },
       h('p', { className: 'muted', style: { marginTop: 0 } }, 'Write what happened in plain words; goals are scored from the note. Leave a block blank to skip it, it is simply not counted.'),
@@ -409,10 +423,11 @@ function SharedStorageCard({ shared, password, toast }) {
     body());
 }
 
-function SettingsView({ settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes, toast, shared }) {
+function SettingsView({ settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes, toast, shared, engineStatus }) {
   const fileRef = useRef(null);
   const upd = patch => setSettings({ ...settings, ...patch, _u: new Date().toISOString() });
   const [newAct, setNewAct] = useState('');
+  const [testing, setTesting] = useState(false);
   const txt = (val, on, w) => h('input', { value: val, style: { width: w || '100%' }, onChange: e => on(Security.sanitizeText(e.target.value, LIMITS.label)) });
   return h(React.Fragment, null,
     h(Card, { title: 'Data & privacy' },
@@ -435,13 +450,14 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
         h('input', { type: 'checkbox', checked: settings.engines[e.id] !== false, onChange: ev => upd({ engines: { ...settings.engines, [e.id]: ev.target.checked } }) }), e.label + ' (' + e.weight + ')'))),
       h('div', { className: 'row', style: { marginTop: 10 }, role: 'radiogroup', 'aria-label': 'Online engine' }, h('span', { className: 'muted' }, 'Online engine (0.6):'),
         [['none', 'None (offline only)'], ...Object.entries(ONLINE).map(([id, o]) => [id, o.label])].map(([id, label]) => h('label', { key: id, className: 'row', style: { marginRight: 12 } },
-          h('input', { type: 'radio', name: 'online', checked: (settings.onlineEngine || 'none') === id, onChange: () => upd({ onlineEngine: id }) }), label))),
+          h('input', { type: 'radio', name: 'online', checked: (settings.onlineEngine || 'none') === id, onChange: () => upd({ onlineEngine: id, onlineVerified: false }) }), label))),
       settings.onlineEngine && settings.onlineEngine !== 'none' && (() => { const id = settings.onlineEngine, o = ONLINE[id], key = settings[o.keyField] || '', model = settings[o.modelField];
         const cost = m => m.inPerM == null ? 'price not published' : '~$' + ((CLAUDE_TOKENS_PER_NOTE.input * m.inPerM + CLAUDE_TOKENS_PER_NOTE.output * m.outPerM) / 1e6).toFixed(4) + '/note';
         return h('div', { className: 'row', style: { marginTop: 10 } },
-          h('input', { type: 'password', autoComplete: 'off', className: 'grow', placeholder: o.label + ' API key (stays in this browser, never exported)', value: key, onChange: e => upd({ [o.keyField]: Security.sanitizeText(e.target.value, 200).trim() }) }),
-          h('select', { value: model, 'aria-label': 'Model', onChange: e => upd({ [o.modelField]: e.target.value }) }, o.models.map(m => h('option', { key: m.id, value: m.id }, m.label + ' · ' + cost(m)))),
-          h('button', { className: 'btn', disabled: !key, onClick: () => Scorer.online('Good', { kind: 'lesson', label: 'UFLI' }, settings).then(r => toast('OK: ' + model + ' answered in ' + r.ms + ' ms')).catch(e => toast(e.message)) }, 'Test ' + id.charAt(0).toUpperCase() + id.slice(1) + ' key'),
+          h('input', { type: 'password', autoComplete: 'off', className: 'grow', placeholder: o.label + ' API key (stays in this browser, never exported)', value: key, onChange: e => upd({ [o.keyField]: Security.sanitizeText(e.target.value, 200).trim(), onlineVerified: false }) }),
+          h('select', { value: model, 'aria-label': 'Model', onChange: e => upd({ [o.modelField]: e.target.value, onlineVerified: false }) }, o.models.map(m => h('option', { key: m.id, value: m.id }, m.label + ' · ' + cost(m)))),
+          h('button', { className: 'btn', disabled: !key || engineStatus.state === 'testing', onClick: () => { setTesting(true); Scorer.online('Good', { kind: 'lesson', label: 'UFLI' }, settings).then(r => { engineStatus.ok(r.ms); upd({ onlineVerified: true }); toast('OK: ' + model + ' answered in ' + r.ms + ' ms. Online scoring is on.'); }).catch(e => { engineStatus.fail(e.message); upd({ onlineVerified: false }); toast('Failed: ' + e.message); }).finally(() => setTesting(false)); } }, testing ? 'Testing…' : 'Test ' + id.charAt(0).toUpperCase() + id.slice(1) + ' key'),
+          h('span', { style: { width: '100%' } }, h(Badge, { kind: engineStatus.state === 'ok' ? 'ok' : engineStatus.state === 'error' ? 'bad' : 'warn' }, engineStatus.state === 'ok' ? 'Key works' : engineStatus.state === 'error' ? 'Failed' : 'Not tested yet'), ' ', h('span', { className: 'muted' }, engineStatus.msg + (engineStatus.at ? ' · ' + engineStatus.at.toLocaleTimeString() : ''))),
           id === 'gemini' && h('span', { className: 'muted', style: { width: '100%' } }, 'Gemini support is written from Google\'s docs and not yet tried with a live key; use the test button and tell me what it says.'));
       })(),
       h('div', { className: 'row', style: { marginTop: 10 } },
