@@ -2,7 +2,7 @@
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.5.2';
 const APP_NAME = 'Behavior Log';
 const SAVE_DEBOUNCE_MS = 800;
 const MIN_DAYS_FOR_INSIGHT = 10;   // days with data before a correlation is reported
@@ -52,6 +52,7 @@ const ONLINE = {
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', inPerM: 0.30, outPerM: 2.50 }] }
 };
 const CLAUDE_MODELS = ONLINE.claude.models;
+const ONLINE_MIN_GAP_MS = { claude: 1500, gemini: 6500 };   // gap between calls: Gemini free tier allows roughly 10 requests a minute on most models
 const CLAUDE_TOKENS_PER_NOTE = { input: 320, output: 90 };   // rough, for cost estimates only
 
 // kind decides which goals a plain "Good" counts toward:

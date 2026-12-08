@@ -61,7 +61,7 @@ function App() {
   const notesForCompare = useMemo(() => notes.map(n => ({ ...n, humanReview: entries[n.ds].reviews[n.key] || null })), [notes, entries]);
 
   const engineStatus = useEngineStatus(settings);
-  useOnlineScoring({ phase, notes, entries, settings, setEntries, setSettings, toast, engineStatus });
+  useOnlineScoring({ phase, notes, entries, settings, isSample, setEntries, setSettings, toast, engineStatus });
   const shared = useSharedSync({ phase, entries, settings, isSample, password, setEntries, setSettings, setIsSample, toast });
   who.current = shared.state.user ? shared.state.user.email : 'this device';
 

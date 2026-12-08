@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Behavior Log</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-9iWLkpU5qb2M2QWV7pcSIuJfJ/Lb/6r3KNTpo6acPd0=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-7uY8KwgMEfeUQPy/CZN6QdPYJ39LLNTtX4Gy4zqtUyM=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2563eb">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232563eb'/%3E%3Cpath d='M28 52l14 14 30-32' stroke='white' stroke-width='10' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -111,7 +111,7 @@ const CONFIG = Object.freeze({"supabaseUrl": "https://bsnziqdxrsbondxgqckg.supab
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.5.2';
 const APP_NAME = 'Behavior Log';
 const SAVE_DEBOUNCE_MS = 800;
 const MIN_DAYS_FOR_INSIGHT = 10;   // days with data before a correlation is reported
@@ -161,6 +161,7 @@ const ONLINE = {
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', inPerM: 0.30, outPerM: 2.50 }] }
 };
 const CLAUDE_MODELS = ONLINE.claude.models;
+const ONLINE_MIN_GAP_MS = { claude: 1500, gemini: 6500 };   // gap between calls: Gemini free tier allows roughly 10 requests a minute on most models
 const CLAUDE_TOKENS_PER_NOTE = { input: 320, output: 90 };   // rough, for cost estimates only
 
 // kind decides which goals a plain "Good" counts toward:
@@ -9283,17 +9284,25 @@ const Scorer = {
     try {
       const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', { method: 'POST', headers: { ...headers, 'Api-Revision': '2026-05-20' },
         body: JSON.stringify({ model, input: prompt, response_format: { type: 'text', mime_type: 'application/json', schema: this.SCHEMA } }) });
-      if (res.ok) { const d = await res.json(); txt = d.output_text || this._deepText(d); usage = d.usage || null; } else lastErr = 'interactions ' + res.status;
-    } catch (e) { lastErr = e.message; }
+      if (res.ok) { const d = await res.json(); txt = d.output_text || this._deepText(d); usage = d.usage || null; }
+      else { lastErr = 'interactions ' + res.status; if (res.status === 429) { const e = new Error('Gemini API error 429 (rate limit or quota)'); e.status = 429; e.retryAfter = this._retryAfter(res, await res.text().catch(() => '')); throw e; } }
+    } catch (e) { if (e.status === 429) throw e; lastErr = e.message; }   // rate limited: do not hit the second endpoint too
     if (!txt) {
       const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', { method: 'POST', headers,
         body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseJsonSchema: this.SCHEMA } }) });
-      if (!res.ok) throw new Error('Gemini API error ' + res.status + (res.status === 400 || res.status === 403 ? ' (check the key)' : '') + (lastErr ? '; ' + lastErr : ''));
+      if (!res.ok) { const body = await res.text().catch(() => ''); const e = new Error('Gemini API error ' + res.status + (res.status === 400 || res.status === 403 ? ' (check the key)' : res.status === 429 ? ' (rate limit or quota)' : '') + (lastErr ? '; ' + lastErr : '')); e.status = res.status; e.retryAfter = Scorer._retryAfter(res, body); throw e; }
       const d = await res.json();
       txt = this._deepText(d); usage = d.usageMetadata || null;
     }
     const parsed = this.parseJSON(txt);
     return { ...Security.validateAI({ ...parsed, hash: 'pending', model, engine: 'gemini' }), ms: Math.round(performance.now() - t0), usage };
+  },
+  // Seconds to wait after a 429: Retry-After header, or "retry in 23.4s" / retryDelay "23s" in the body; null when not stated
+  _retryAfter(res, body) {
+    const h = res && res.headers && res.headers.get && res.headers.get('retry-after');
+    if (h && Number.isFinite(Number(h))) return Number(h);
+    const m = String(body || '').match(/retry(?:Delay|\s+in)\D{0,4}(\d+(?:\.\d+)?)\s*s/i);
+    return m ? Number(m[1]) : null;
   },
   _deepText(o) {   // first string that parses as JSON with a "goals" key, anywhere in the response
     const stack = [o];
@@ -9318,7 +9327,7 @@ const Scorer = {
     const t0 = performance.now();
     let res = await this._post(body, apiKey);
     if (res.status === 400) { delete body.output_config.format; res = await this._post(body, apiKey); }   // gateway without structured outputs
-    if (!res.ok) throw new Error('API error ' + res.status + (res.status === 401 ? ' (check the key)' : ''));
+    if (!res.ok) { const body = await res.text().catch(() => ''); const e = new Error('API error ' + res.status + (res.status === 401 ? ' (check the key)' : res.status === 429 ? ' (rate limit)' : '')); e.status = res.status; e.retryAfter = this._retryAfter(res, body); throw e; }
     const data = await res.json();
     if (data.stop_reason === 'refusal') throw new Error('The model declined this note');
     const txt = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
@@ -9711,7 +9720,7 @@ function PrintSummary({ settings, status, rows, review }) {
 // ── Status bar: always visible on School and Home, no toast to miss
 function StatusBar({ status }) {
   const { engine, shared, password, saveState } = status;
-  const eng = engine.state === 'ok' ? ['ok', 'Online engine OK'] : engine.state === 'error' ? ['bad', 'Online engine failed'] : engine.state === 'untested' ? ['warn', 'Online engine untested'] : ['', 'Offline scoring'];
+  const eng = engine.state === 'ok' ? ['ok', 'Online engine OK'] : engine.state === 'limited' ? ['warn', 'Online engine rate limited'] : engine.state === 'error' ? ['bad', 'Online engine failed'] : engine.state === 'untested' ? ['warn', 'Online engine untested'] : ['', 'Offline scoring'];
   const sh = shared.status === 'ready' ? (shared.error ? ['bad', 'Shared: problem'] : shared.last ? ['ok', 'Shared: synced ' + shared.last.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })] : ['warn', 'Shared: syncing…']) : shared.status === 'unavailable' ? ['', 'This browser only'] : ['warn', 'Shared: signed out'];
   return h('div', { className: 'card row statusbar', role: 'status', 'aria-label': 'Status', style: { padding: '8px 12px', gap: 8 } },
     h(Badge, { kind: eng[0], title: engine.msg || 'The three built-in engines score every note; no key needed' }, eng[1]),
@@ -10085,7 +10094,7 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
         return h('div', { className: 'row', style: { marginTop: 10 } },
           h('input', { type: 'password', autoComplete: 'off', className: 'grow', placeholder: o.label + ' API key (stays in this browser, never exported)', value: key, onChange: e => upd({ [o.keyField]: Security.sanitizeText(e.target.value, 200).trim(), onlineVerified: false }) }),
           h('select', { value: model, 'aria-label': 'Model', onChange: e => upd({ [o.modelField]: e.target.value, onlineVerified: false }) }, o.models.map(m => h('option', { key: m.id, value: m.id }, m.label + ' · ' + cost(m)))),
-          h('button', { className: 'btn', disabled: !key || engineStatus.state === 'testing', onClick: () => { setTesting(true); Scorer.online('Good', { kind: 'lesson', label: 'UFLI' }, settings).then(r => { engineStatus.ok(r.ms); upd({ onlineVerified: true }); toast('OK: ' + model + ' answered in ' + r.ms + ' ms. Online scoring is on.'); }).catch(e => { engineStatus.fail(e.message); upd({ onlineVerified: false }); toast('Failed: ' + e.message); }).finally(() => setTesting(false)); } }, testing ? 'Testing…' : 'Test ' + id.charAt(0).toUpperCase() + id.slice(1) + ' key'),
+          h('button', { className: 'btn', disabled: !key || engineStatus.state === 'testing', onClick: () => { setTesting(true); Scorer.online('Good', { kind: 'lesson', label: 'UFLI' }, settings).then(r => { engineStatus.ok(r.ms); upd({ onlineVerified: true }); toast('OK: ' + model + ' answered in ' + r.ms + ' ms. Online scoring is on.'); }).catch(e => { if (e.status === 429) { engineStatus.waiting(0, (e.retryAfter || 30) * 1000, true); upd({ onlineVerified: true }); toast('Key accepted, but ' + o.label + ' is rate limiting right now. Scoring will retry on its own.'); } else { engineStatus.fail(e.message); upd({ onlineVerified: false }); toast('Failed: ' + e.message); } }).finally(() => setTesting(false)); } }, testing ? 'Testing…' : 'Test ' + id.charAt(0).toUpperCase() + id.slice(1) + ' key'),
           h('span', { style: { width: '100%' } }, h(Badge, { kind: engineStatus.state === 'ok' ? 'ok' : engineStatus.state === 'error' ? 'bad' : 'warn' }, engineStatus.state === 'ok' ? 'Key works' : engineStatus.state === 'error' ? 'Failed' : 'Not tested yet'), ' ', h('span', { className: 'muted' }, engineStatus.msg + (engineStatus.at ? ' · ' + engineStatus.at.toLocaleTimeString() : ''))),
           id === 'gemini' && h('span', { className: 'muted', style: { width: '100%' } }, 'Gemini support is written from Google\'s docs and not yet tried with a live key; use the test button and tell me what it says.'));
       })(),
@@ -10208,33 +10217,50 @@ function useEngineStatus(settings) {
   const [st, setSt] = useState({ state: 'off', msg: '', at: null });
   const oe = ONLINE[settings.onlineEngine], key = oe && settings[oe.keyField], model = oe && settings[oe.modelField];
   useEffect(() => { setSt(!(oe && key) ? { state: 'off', msg: '', at: null } : settings.onlineVerified ? { state: 'ok', msg: oe.label + ' · ' + model + ' · key verified', at: null } : { state: 'untested', msg: oe.label + ' · ' + model + ' · press "Test key" in Settings; scoring starts once the key works', at: null }); }, [settings.onlineEngine, key, model, settings.onlineVerified]);
-  const ok = useCallback(ms => setSt({ state: 'ok', msg: oe.label + ' · ' + model + ' · last answer ' + ms + ' ms', at: new Date() }), [oe, model]);
+  const ok = useCallback((ms, queue) => setSt({ state: 'ok', msg: oe.label + ' · ' + model + (ms === null ? ' · all notes scored' : ' · last answer ' + ms + ' ms') + (queue ? ' · ' + queue + ' waiting' : ''), at: new Date() }), [oe, model]);
+  const waiting = useCallback((queue, ms, limited) => setSt({ state: limited ? 'limited' : 'ok', msg: oe.label + ' · ' + model + (limited ? ' · rate limited, retrying in ' + Math.ceil(ms / 1000) + ' s' : ' · pacing') + ' · ' + queue + ' waiting', at: new Date() }), [oe, model]);
   const fail = useCallback(msg => setSt({ state: 'error', msg: (oe ? oe.label + ': ' : '') + msg, at: new Date() }), [oe]);
-  return { ...st, ok, fail };
+  return { ...st, ok, waiting, fail };
 }
 
-function useOnlineScoring({ phase, notes, entries, settings, setEntries, setSettings, toast, engineStatus }) {
-  const busy = useRef(false);
+function useOnlineScoring({ phase, notes, entries, settings, isSample, setEntries, setSettings, toast, engineStatus }) {
+  // Paced: newest notes first, one call per MIN_GAP ms; a 429 waits (Retry-After or doubling, max 5 min) and retries; never scores sample data.
+  const busy = useRef(false), nextAt = useRef(0), backoff = useRef(0), timer = useRef(null);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     const oe = ONLINE[settings.onlineEngine], okey = oe && settings[oe.keyField], omodel = oe && settings[oe.modelField];
-    if (phase !== 'ready' || !oe || !okey || !settings.onlineVerified || busy.current) return;   // only a key that passed "Test key" is used
+    if (phase !== 'ready' || !oe || !okey || !settings.onlineVerified || busy.current || isSample) return;   // only a key that passed "Test key", never sample data
+    const pending = [];
     (async () => {
       busy.current = true;
       try {
-        for (const n of notes) {
+        const order = notes.slice().sort((a, b) => b.ds.localeCompare(a.ds));   // today's notes before old ones
+        for (const n of order) {
           const hash = await Crypto.sha256(n.kind + '|' + n.text);
           const cached = entries[n.ds].ai[n.key];
-          if (cached && cached.hash === hash && cached.model === omodel && cached.engine === settings.onlineEngine) continue;
-          const r = await Scorer.online(n.text, { kind: n.kind, label: n.label }, settings);
-          engineStatus.ok(r.ms);
-          r.hash = hash; delete r.ms; delete r.usage;
-          setEntries(prev => ({ ...prev, [n.ds]: { ...prev[n.ds], ai: { ...prev[n.ds].ai, [n.key]: r } } }));   // no _u: a cache, not an edit
-          break;   // one per effect run; the state change schedules the next
+          if (!(cached && cached.hash === hash && cached.model === omodel && cached.engine === settings.onlineEngine)) pending.push({ n, hash });
         }
-      } catch (e) { engineStatus.fail(e.message + ' · online scoring paused; test the key again in Settings'); toast(oe.label + ': ' + e.message); setSettings(s => ({ ...s, onlineVerified: false })); }
-      finally { busy.current = false; }
+        if (!pending.length) { if (engineStatus.state !== 'ok') engineStatus.ok(null, 0); return; }
+        const wait = nextAt.current - Date.now();
+        if (wait > 0) { engineStatus.waiting(pending.length, wait); clearTimeout(timer.current); timer.current = setTimeout(() => setTick(t => t + 1), wait + 50); return; }
+        const { n, hash } = pending[0];
+        nextAt.current = Date.now() + ONLINE_MIN_GAP_MS[settings.onlineEngine];
+        const r = await Scorer.online(n.text, { kind: n.kind, label: n.label }, settings);
+        backoff.current = 0;
+        engineStatus.ok(r.ms, pending.length - 1);
+        r.hash = hash; delete r.ms; delete r.usage;
+        setEntries(prev => ({ ...prev, [n.ds]: { ...prev[n.ds], ai: { ...prev[n.ds].ai, [n.key]: r } } }));   // no _u: a cache, not an edit; the change schedules the next note
+      } catch (e) {
+        if (e.status === 429 || e.status === 503) {
+          backoff.current = Math.min(300000, e.retryAfter ? e.retryAfter * 1000 : backoff.current ? backoff.current * 2 : 15000);
+          nextAt.current = Date.now() + backoff.current;
+          engineStatus.waiting(pending.length, backoff.current, true);
+          clearTimeout(timer.current); timer.current = setTimeout(() => setTick(t => t + 1), backoff.current + 50);
+        } else { engineStatus.fail(e.message + ' · online scoring paused; test the key again in Settings'); toast(oe.label + ': ' + e.message); setSettings(s => ({ ...s, onlineVerified: false })); }
+      } finally { busy.current = false; }
     })();
-  }, [notes, settings.onlineEngine, settings.apiKey, settings.geminiKey, settings.claudeModel, settings.geminiModel, settings.onlineVerified, phase]);
+  }, [notes, settings.onlineEngine, settings.apiKey, settings.geminiKey, settings.claudeModel, settings.geminiModel, settings.onlineVerified, phase, isSample, tick]);
+  useEffect(() => () => clearTimeout(timer.current), []);
 }
 
 // Shared storage: pull → merge (newest day wins) → push dirty days; settings the same way. Only with a password, never pushes sample data.
@@ -10359,7 +10385,7 @@ function App() {
   const notesForCompare = useMemo(() => notes.map(n => ({ ...n, humanReview: entries[n.ds].reviews[n.key] || null })), [notes, entries]);
 
   const engineStatus = useEngineStatus(settings);
-  useOnlineScoring({ phase, notes, entries, settings, setEntries, setSettings, toast, engineStatus });
+  useOnlineScoring({ phase, notes, entries, settings, isSample, setEntries, setSettings, toast, engineStatus });
   const shared = useSharedSync({ phase, entries, settings, isSample, password, setEntries, setSettings, setIsSample, toast });
   who.current = shared.state.user ? shared.state.user.email : 'this device';
 

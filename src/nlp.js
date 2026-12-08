@@ -197,17 +197,25 @@ const Scorer = {
     try {
       const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', { method: 'POST', headers: { ...headers, 'Api-Revision': '2026-05-20' },
         body: JSON.stringify({ model, input: prompt, response_format: { type: 'text', mime_type: 'application/json', schema: this.SCHEMA } }) });
-      if (res.ok) { const d = await res.json(); txt = d.output_text || this._deepText(d); usage = d.usage || null; } else lastErr = 'interactions ' + res.status;
-    } catch (e) { lastErr = e.message; }
+      if (res.ok) { const d = await res.json(); txt = d.output_text || this._deepText(d); usage = d.usage || null; }
+      else { lastErr = 'interactions ' + res.status; if (res.status === 429) { const e = new Error('Gemini API error 429 (rate limit or quota)'); e.status = 429; e.retryAfter = this._retryAfter(res, await res.text().catch(() => '')); throw e; } }
+    } catch (e) { if (e.status === 429) throw e; lastErr = e.message; }   // rate limited: do not hit the second endpoint too
     if (!txt) {
       const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', { method: 'POST', headers,
         body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseJsonSchema: this.SCHEMA } }) });
-      if (!res.ok) throw new Error('Gemini API error ' + res.status + (res.status === 400 || res.status === 403 ? ' (check the key)' : '') + (lastErr ? '; ' + lastErr : ''));
+      if (!res.ok) { const body = await res.text().catch(() => ''); const e = new Error('Gemini API error ' + res.status + (res.status === 400 || res.status === 403 ? ' (check the key)' : res.status === 429 ? ' (rate limit or quota)' : '') + (lastErr ? '; ' + lastErr : '')); e.status = res.status; e.retryAfter = Scorer._retryAfter(res, body); throw e; }
       const d = await res.json();
       txt = this._deepText(d); usage = d.usageMetadata || null;
     }
     const parsed = this.parseJSON(txt);
     return { ...Security.validateAI({ ...parsed, hash: 'pending', model, engine: 'gemini' }), ms: Math.round(performance.now() - t0), usage };
+  },
+  // Seconds to wait after a 429: Retry-After header, or "retry in 23.4s" / retryDelay "23s" in the body; null when not stated
+  _retryAfter(res, body) {
+    const h = res && res.headers && res.headers.get && res.headers.get('retry-after');
+    if (h && Number.isFinite(Number(h))) return Number(h);
+    const m = String(body || '').match(/retry(?:Delay|\s+in)\D{0,4}(\d+(?:\.\d+)?)\s*s/i);
+    return m ? Number(m[1]) : null;
   },
   _deepText(o) {   // first string that parses as JSON with a "goals" key, anywhere in the response
     const stack = [o];
@@ -232,7 +240,7 @@ const Scorer = {
     const t0 = performance.now();
     let res = await this._post(body, apiKey);
     if (res.status === 400) { delete body.output_config.format; res = await this._post(body, apiKey); }   // gateway without structured outputs
-    if (!res.ok) throw new Error('API error ' + res.status + (res.status === 401 ? ' (check the key)' : ''));
+    if (!res.ok) { const body = await res.text().catch(() => ''); const e = new Error('API error ' + res.status + (res.status === 401 ? ' (check the key)' : res.status === 429 ? ' (rate limit)' : '')); e.status = res.status; e.retryAfter = this._retryAfter(res, body); throw e; }
     const data = await res.json();
     if (data.stop_reason === 'refusal') throw new Error('The model declined this note');
     const txt = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');

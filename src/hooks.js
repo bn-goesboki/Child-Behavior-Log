@@ -36,33 +36,50 @@ function useEngineStatus(settings) {
   const [st, setSt] = useState({ state: 'off', msg: '', at: null });
   const oe = ONLINE[settings.onlineEngine], key = oe && settings[oe.keyField], model = oe && settings[oe.modelField];
   useEffect(() => { setSt(!(oe && key) ? { state: 'off', msg: '', at: null } : settings.onlineVerified ? { state: 'ok', msg: oe.label + ' · ' + model + ' · key verified', at: null } : { state: 'untested', msg: oe.label + ' · ' + model + ' · press "Test key" in Settings; scoring starts once the key works', at: null }); }, [settings.onlineEngine, key, model, settings.onlineVerified]);
-  const ok = useCallback(ms => setSt({ state: 'ok', msg: oe.label + ' · ' + model + ' · last answer ' + ms + ' ms', at: new Date() }), [oe, model]);
+  const ok = useCallback((ms, queue) => setSt({ state: 'ok', msg: oe.label + ' · ' + model + (ms === null ? ' · all notes scored' : ' · last answer ' + ms + ' ms') + (queue ? ' · ' + queue + ' waiting' : ''), at: new Date() }), [oe, model]);
+  const waiting = useCallback((queue, ms, limited) => setSt({ state: limited ? 'limited' : 'ok', msg: oe.label + ' · ' + model + (limited ? ' · rate limited, retrying in ' + Math.ceil(ms / 1000) + ' s' : ' · pacing') + ' · ' + queue + ' waiting', at: new Date() }), [oe, model]);
   const fail = useCallback(msg => setSt({ state: 'error', msg: (oe ? oe.label + ': ' : '') + msg, at: new Date() }), [oe]);
-  return { ...st, ok, fail };
+  return { ...st, ok, waiting, fail };
 }
 
-function useOnlineScoring({ phase, notes, entries, settings, setEntries, setSettings, toast, engineStatus }) {
-  const busy = useRef(false);
+function useOnlineScoring({ phase, notes, entries, settings, isSample, setEntries, setSettings, toast, engineStatus }) {
+  // Paced: newest notes first, one call per MIN_GAP ms; a 429 waits (Retry-After or doubling, max 5 min) and retries; never scores sample data.
+  const busy = useRef(false), nextAt = useRef(0), backoff = useRef(0), timer = useRef(null);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     const oe = ONLINE[settings.onlineEngine], okey = oe && settings[oe.keyField], omodel = oe && settings[oe.modelField];
-    if (phase !== 'ready' || !oe || !okey || !settings.onlineVerified || busy.current) return;   // only a key that passed "Test key" is used
+    if (phase !== 'ready' || !oe || !okey || !settings.onlineVerified || busy.current || isSample) return;   // only a key that passed "Test key", never sample data
+    const pending = [];
     (async () => {
       busy.current = true;
       try {
-        for (const n of notes) {
+        const order = notes.slice().sort((a, b) => b.ds.localeCompare(a.ds));   // today's notes before old ones
+        for (const n of order) {
           const hash = await Crypto.sha256(n.kind + '|' + n.text);
           const cached = entries[n.ds].ai[n.key];
-          if (cached && cached.hash === hash && cached.model === omodel && cached.engine === settings.onlineEngine) continue;
-          const r = await Scorer.online(n.text, { kind: n.kind, label: n.label }, settings);
-          engineStatus.ok(r.ms);
-          r.hash = hash; delete r.ms; delete r.usage;
-          setEntries(prev => ({ ...prev, [n.ds]: { ...prev[n.ds], ai: { ...prev[n.ds].ai, [n.key]: r } } }));   // no _u: a cache, not an edit
-          break;   // one per effect run; the state change schedules the next
+          if (!(cached && cached.hash === hash && cached.model === omodel && cached.engine === settings.onlineEngine)) pending.push({ n, hash });
         }
-      } catch (e) { engineStatus.fail(e.message + ' · online scoring paused; test the key again in Settings'); toast(oe.label + ': ' + e.message); setSettings(s => ({ ...s, onlineVerified: false })); }
-      finally { busy.current = false; }
+        if (!pending.length) { if (engineStatus.state !== 'ok') engineStatus.ok(null, 0); return; }
+        const wait = nextAt.current - Date.now();
+        if (wait > 0) { engineStatus.waiting(pending.length, wait); clearTimeout(timer.current); timer.current = setTimeout(() => setTick(t => t + 1), wait + 50); return; }
+        const { n, hash } = pending[0];
+        nextAt.current = Date.now() + ONLINE_MIN_GAP_MS[settings.onlineEngine];
+        const r = await Scorer.online(n.text, { kind: n.kind, label: n.label }, settings);
+        backoff.current = 0;
+        engineStatus.ok(r.ms, pending.length - 1);
+        r.hash = hash; delete r.ms; delete r.usage;
+        setEntries(prev => ({ ...prev, [n.ds]: { ...prev[n.ds], ai: { ...prev[n.ds].ai, [n.key]: r } } }));   // no _u: a cache, not an edit; the change schedules the next note
+      } catch (e) {
+        if (e.status === 429 || e.status === 503) {
+          backoff.current = Math.min(300000, e.retryAfter ? e.retryAfter * 1000 : backoff.current ? backoff.current * 2 : 15000);
+          nextAt.current = Date.now() + backoff.current;
+          engineStatus.waiting(pending.length, backoff.current, true);
+          clearTimeout(timer.current); timer.current = setTimeout(() => setTick(t => t + 1), backoff.current + 50);
+        } else { engineStatus.fail(e.message + ' · online scoring paused; test the key again in Settings'); toast(oe.label + ': ' + e.message); setSettings(s => ({ ...s, onlineVerified: false })); }
+      } finally { busy.current = false; }
     })();
-  }, [notes, settings.onlineEngine, settings.apiKey, settings.geminiKey, settings.claudeModel, settings.geminiModel, settings.onlineVerified, phase]);
+  }, [notes, settings.onlineEngine, settings.apiKey, settings.geminiKey, settings.claudeModel, settings.geminiModel, settings.onlineVerified, phase, isSample, tick]);
+  useEffect(() => () => clearTimeout(timer.current), []);
 }
 
 // Shared storage: pull → merge (newest day wins) → push dirty days; settings the same way. Only with a password, never pushes sample data.
