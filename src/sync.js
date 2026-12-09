@@ -177,9 +177,21 @@ class SupabaseSync {
     await this._loadVault();
     return this.vault;
   }
+  // Owner only: this password becomes the log's data password (new check blob, same salt). Needs schema-v4.sql.
+  async setVaultCheck(password) {
+    if (!this.vault) throw new Error('No shared log selected');
+    if (!password) throw new Error('Set the data password first');
+    const check = await Crypto.encrypt('ok', password, this.vault.salt); delete check.salt;
+    await this._fetch('/rest/v1/rpc/set_vault_check', { method: 'POST', body: JSON.stringify({ p_vault: this.vault.id, p_check: check }) });
+    this.vault = { ...this.vault, check_blob: check }; this._store();
+  }
   // Does this password open the vault? (decrypts the check blob; also warms the key cache)
   async checkPassword(password) {
-    try { return (await Crypto.decrypt({ ...this.vault.check_blob, salt: this.vault.salt }, password)) === 'ok'; } catch { return false; }
+    const once = async () => { try { return (await Crypto.decrypt({ ...this.vault.check_blob, salt: this.vault.salt }, password)) === 'ok'; } catch { return false; } };
+    if (await once()) return true;
+    // The owner may have made a new password the log's password since this device loaded the vault row: read it again and try once more
+    try { await this._loadVault(); } catch { return false; }
+    return this.vault ? once() : false;
   }
 
   async _enc(obj, password) { const c = await Crypto.encrypt(JSON.stringify(obj), password, this.vault.salt); delete c.salt; return c; }

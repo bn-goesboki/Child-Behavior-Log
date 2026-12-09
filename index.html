@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Behavior Log</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-KlCvM/TdIvMrk+FC5RziO0vV2/piaLbf5L7U9h4Bu70=' https://unpkg.com/react@18.3.1/ https://unpkg.com/react-dom@18.3.1/ https://unpkg.com/prop-types@15.8.1/ https://unpkg.com/recharts@2.12.7/; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-vgZaVVjO5+4IfnSDnw9M2MsYtw6MTYA1raHRDbvpOK4=' https://unpkg.com/react@18.3.1/ https://unpkg.com/react-dom@18.3.1/ https://unpkg.com/prop-types@15.8.1/ https://unpkg.com/recharts@2.12.7/; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2563eb">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -815,9 +815,21 @@ class SupabaseSync {
     await this._loadVault();
     return this.vault;
   }
+  // Owner only: this password becomes the log's data password (new check blob, same salt). Needs schema-v4.sql.
+  async setVaultCheck(password) {
+    if (!this.vault) throw new Error('No shared log selected');
+    if (!password) throw new Error('Set the data password first');
+    const check = await Crypto.encrypt('ok', password, this.vault.salt); delete check.salt;
+    await this._fetch('/rest/v1/rpc/set_vault_check', { method: 'POST', body: JSON.stringify({ p_vault: this.vault.id, p_check: check }) });
+    this.vault = { ...this.vault, check_blob: check }; this._store();
+  }
   // Does this password open the vault? (decrypts the check blob; also warms the key cache)
   async checkPassword(password) {
-    try { return (await Crypto.decrypt({ ...this.vault.check_blob, salt: this.vault.salt }, password)) === 'ok'; } catch { return false; }
+    const once = async () => { try { return (await Crypto.decrypt({ ...this.vault.check_blob, salt: this.vault.salt }, password)) === 'ok'; } catch { return false; } };
+    if (await once()) return true;
+    // The owner may have made a new password the log's password since this device loaded the vault row: read it again and try once more
+    try { await this._loadVault(); } catch { return false; }
+    return this.vault ? once() : false;
   }
 
   async _enc(obj, password) { const c = await Crypto.encrypt(JSON.stringify(obj), password, this.vault.salt); delete c.salt; return c; }
@@ -10227,7 +10239,7 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
     : /already registered|already exists/i.test(m) ? 'This email already has an account: use Sign in.'
     : m;
   const go = async (fn, okMsg, where) => { setBusy(true); setErr(null); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); return true; } catch (e) { if (where) setErr({ where, msg: friendly(e.message) }); else toast(e.message); return false; } finally { setBusy(false); } };
-  const errLine = where => err && err.where === where && h('p', { role: 'alert', style: { color: 'var(--bad)', margin: '6px 0 0' } }, (where === 'join' ? 'Could not join: ' : where === 'create' ? 'Could not create: ' : 'Could not sign in: ') + err.msg);
+  const errLine = where => err && err.where === where && h('p', { role: 'alert', style: { color: 'var(--bad)', margin: '6px 0 0' } }, (where === 'join' ? 'Could not join: ' : where === 'create' ? 'Could not create: ' : where === 'adopt' ? 'Could not change: ' : 'Could not sign in: ') + err.msg);
   const body = () => {
     if (shared.kind === 'local') return h('p', { className: 'muted', style: { margin: 0 } }, 'This build keeps data in this browser only. A shared build needs a config.json with the Supabase project URL and anon key (see tracker-app/README.md), then everyone opens the same web page.');
     if (st.status === 'resuming') return h('p', { className: 'muted', style: { margin: 0 } }, 'Reconnecting to your shared log…');
@@ -10272,6 +10284,12 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
         st.vault.join_code && h('span', null, 'Join code'), st.vault.join_code && h('code', null, st.vault.join_code),
         h('span', null, 'Last sync'), h('span', null, st.error ? h('span', { role: 'alert', style: { color: 'var(--bad)' } }, st.error) : st.last ? st.last.toLocaleString() : 'Not yet')),
       st.needsSchema && h('details', { className: 'muted', style: { marginBottom: 8 } }, h('summary', null, 'For the person who set this up'), 'Run supabase/schema-v4.sql once in the Supabase SQL Editor, then reload.'),
+      // The log remembers the data password it was created with. If other devices are told "not this shared log's data password" even though
+      // they typed what the owner uses, the owner can make their current password the log's password from here.
+      st.vault.role === 'owner' && h('details', { className: 'muted', style: { marginBottom: 8 } }, h('summary', null, 'Others get "not this shared log\'s data password"?'),
+        h('p', { style: { margin: '6px 0' } }, 'The log checks against the data password it was created with. If that is no longer the one you use, make this device\'s data password the log\'s password: every day on this device is re-uploaded with it, and everyone else must use this same password. Days that only exist on other devices become unreadable until those devices sync with the new password.'),
+        h('button', { className: 'btn', disabled: busy || !password, onClick: () => { if (!confirm('Make this device\'s data password the shared log\'s data password? Everyone else must then use the same password.')) return; go(() => shared.adoptPassword(), n => 'Done: ' + n + ' day(s) will be re-uploaded with this password', 'adopt'); } }, 'Use this device\'s data password for the log'),
+        errLine('adopt')),
       Array.isArray(st.bad) && st.bad.length > 0 && (() => {
         const days = st.bad.filter(x => x !== 'settings'), haveLocal = days.filter(ds => localDays.includes(ds)), missing = days.filter(ds => !localDays.includes(ds));
         return h('div', { style: { border: '1px solid var(--warn)', borderRadius: 8, padding: 10, margin: '8px 0' } },
@@ -10592,11 +10610,11 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
       const pwKey = a.vault.id + '|' + password;
       if (!pwChecked.current || pwChecked.current.key !== pwKey) {
         const ok = await a.checkPassword(password);
-        pwChecked.current = { key: pwKey, ok };
+        pwChecked.current = ok ? { key: pwKey, ok } : null;   // a failed check is tried again at the next sync: the owner may fix the log meanwhile
         since.current = null; synced.current = {};   // new password or vault: read everything again and re-upload what this device pushed under the old key
         setState(s => ({ ...s, pwOk: ok, bad: [], error: ok ? null : 'Your data password is not this shared log\'s data password. Change it under Data & privacy to match.' }));
       }
-      if (!pwChecked.current.ok) return;   // a wrong data password never pushes: it would write days nobody else can read
+      if (!pwChecked.current) return;   // a wrong data password never pushes: it would write days nobody else can read
       const full = since.current === null;
       const r = await a.pull(since.current, password);
       const { entries, settings, isSample } = ref.current;   // fresh: the person may have typed during the pull
@@ -10666,6 +10684,19 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
       if (list.includes('settings')) setSettings(s => ({ ...s, _u: now }));
       since.current = null;   // read the server again after the push so the list refreshes
       return ds.length;
+    },
+    // Owner: make this device's data password the log's password, then re-upload everything this device holds under it
+    adoptPassword: async () => {
+      const { password, entries } = ref.current; if (!password) throw new Error('Set the data password first');
+      try { await a.setVaultCheck(password); }
+      catch (e) { if (/set_vault_check|schema cache|PGRST202/i.test(e.message || '')) { setState(s => ({ ...s, needsSchema: true })); throw new Error('The shared log needs an update by the person who set it up (schema-v4.sql).'); } throw e; }
+      const now = new Date().toISOString();
+      setEntries(prev => Object.fromEntries(Object.entries(prev).map(([ds, e]) => [ds, { ...e, _u: now }])));
+      setSettings(s => ({ ...s, _u: now }));
+      pwChecked.current = null; since.current = null; synced.current = {};
+      setState(s => ({ ...s, pwOk: true, error: null, bad: [] }));
+      setTimeout(run, 50);
+      return Object.keys(entries).length;
     },
     wipe: async () => { const n = await a.wipe(); since.current = null; synced.current = {}; setState(s => ({ ...s, last: null })); return n; },
     setAccountPassword: async pw => { await a.setAccountPassword(pw); setState(s => ({ ...s, link: null })); run(); },

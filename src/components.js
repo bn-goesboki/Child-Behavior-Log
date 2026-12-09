@@ -454,7 +454,7 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
     : /already registered|already exists/i.test(m) ? 'This email already has an account: use Sign in.'
     : m;
   const go = async (fn, okMsg, where) => { setBusy(true); setErr(null); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); return true; } catch (e) { if (where) setErr({ where, msg: friendly(e.message) }); else toast(e.message); return false; } finally { setBusy(false); } };
-  const errLine = where => err && err.where === where && h('p', { role: 'alert', style: { color: 'var(--bad)', margin: '6px 0 0' } }, (where === 'join' ? 'Could not join: ' : where === 'create' ? 'Could not create: ' : 'Could not sign in: ') + err.msg);
+  const errLine = where => err && err.where === where && h('p', { role: 'alert', style: { color: 'var(--bad)', margin: '6px 0 0' } }, (where === 'join' ? 'Could not join: ' : where === 'create' ? 'Could not create: ' : where === 'adopt' ? 'Could not change: ' : 'Could not sign in: ') + err.msg);
   const body = () => {
     if (shared.kind === 'local') return h('p', { className: 'muted', style: { margin: 0 } }, 'This build keeps data in this browser only. A shared build needs a config.json with the Supabase project URL and anon key (see tracker-app/README.md), then everyone opens the same web page.');
     if (st.status === 'resuming') return h('p', { className: 'muted', style: { margin: 0 } }, 'Reconnecting to your shared log…');
@@ -499,6 +499,12 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
         st.vault.join_code && h('span', null, 'Join code'), st.vault.join_code && h('code', null, st.vault.join_code),
         h('span', null, 'Last sync'), h('span', null, st.error ? h('span', { role: 'alert', style: { color: 'var(--bad)' } }, st.error) : st.last ? st.last.toLocaleString() : 'Not yet')),
       st.needsSchema && h('details', { className: 'muted', style: { marginBottom: 8 } }, h('summary', null, 'For the person who set this up'), 'Run supabase/schema-v4.sql once in the Supabase SQL Editor, then reload.'),
+      // The log remembers the data password it was created with. If other devices are told "not this shared log's data password" even though
+      // they typed what the owner uses, the owner can make their current password the log's password from here.
+      st.vault.role === 'owner' && h('details', { className: 'muted', style: { marginBottom: 8 } }, h('summary', null, 'Others get "not this shared log\'s data password"?'),
+        h('p', { style: { margin: '6px 0' } }, 'The log checks against the data password it was created with. If that is no longer the one you use, make this device\'s data password the log\'s password: every day on this device is re-uploaded with it, and everyone else must use this same password. Days that only exist on other devices become unreadable until those devices sync with the new password.'),
+        h('button', { className: 'btn', disabled: busy || !password, onClick: () => { if (!confirm('Make this device\'s data password the shared log\'s data password? Everyone else must then use the same password.')) return; go(() => shared.adoptPassword(), n => 'Done: ' + n + ' day(s) will be re-uploaded with this password', 'adopt'); } }, 'Use this device\'s data password for the log'),
+        errLine('adopt')),
       Array.isArray(st.bad) && st.bad.length > 0 && (() => {
         const days = st.bad.filter(x => x !== 'settings'), haveLocal = days.filter(ds => localDays.includes(ds)), missing = days.filter(ds => !localDays.includes(ds));
         return h('div', { style: { border: '1px solid var(--warn)', borderRadius: 8, padding: 10, margin: '8px 0' } },

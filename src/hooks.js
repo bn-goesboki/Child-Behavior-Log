@@ -108,11 +108,11 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
       const pwKey = a.vault.id + '|' + password;
       if (!pwChecked.current || pwChecked.current.key !== pwKey) {
         const ok = await a.checkPassword(password);
-        pwChecked.current = { key: pwKey, ok };
+        pwChecked.current = ok ? { key: pwKey, ok } : null;   // a failed check is tried again at the next sync: the owner may fix the log meanwhile
         since.current = null; synced.current = {};   // new password or vault: read everything again and re-upload what this device pushed under the old key
         setState(s => ({ ...s, pwOk: ok, bad: [], error: ok ? null : 'Your data password is not this shared log\'s data password. Change it under Data & privacy to match.' }));
       }
-      if (!pwChecked.current.ok) return;   // a wrong data password never pushes: it would write days nobody else can read
+      if (!pwChecked.current) return;   // a wrong data password never pushes: it would write days nobody else can read
       const full = since.current === null;
       const r = await a.pull(since.current, password);
       const { entries, settings, isSample } = ref.current;   // fresh: the person may have typed during the pull
@@ -182,6 +182,19 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
       if (list.includes('settings')) setSettings(s => ({ ...s, _u: now }));
       since.current = null;   // read the server again after the push so the list refreshes
       return ds.length;
+    },
+    // Owner: make this device's data password the log's password, then re-upload everything this device holds under it
+    adoptPassword: async () => {
+      const { password, entries } = ref.current; if (!password) throw new Error('Set the data password first');
+      try { await a.setVaultCheck(password); }
+      catch (e) { if (/set_vault_check|schema cache|PGRST202/i.test(e.message || '')) { setState(s => ({ ...s, needsSchema: true })); throw new Error('The shared log needs an update by the person who set it up (schema-v4.sql).'); } throw e; }
+      const now = new Date().toISOString();
+      setEntries(prev => Object.fromEntries(Object.entries(prev).map(([ds, e]) => [ds, { ...e, _u: now }])));
+      setSettings(s => ({ ...s, _u: now }));
+      pwChecked.current = null; since.current = null; synced.current = {};
+      setState(s => ({ ...s, pwOk: true, error: null, bad: [] }));
+      setTimeout(run, 50);
+      return Object.keys(entries).length;
     },
     wipe: async () => { const n = await a.wipe(); since.current = null; synced.current = {}; setState(s => ({ ...s, last: null })); return n; },
     setAccountPassword: async pw => { await a.setAccountPassword(pw); setState(s => ({ ...s, link: null })); run(); },

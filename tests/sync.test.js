@@ -33,6 +33,7 @@ function mock(r) {
   if (path === '/rest/v1/rpc/vault_members') return json(r, 200, isMember(body.p_vault) ? DB.members.filter(m => m.vault_id === body.p_vault).map(m => ({ email: Object.values(DB.users).find(u => u.id === m.user_id).email, role: m.role, joined_at: new Date().toISOString() })) : []);
   if (path === '/rest/v1/rpc/wipe_vault') { const own = DB.members.some(m => m.vault_id === body.p_vault && m.user_id === me && m.role === 'owner'); if (!own) return json(r, 400, { message: 'only the owner of this shared log can delete it' }); let n = 0; for (const k of Object.keys(DB.days)) if (DB.days[k].vault_id === body.p_vault) { delete DB.days[k]; n++; } for (const k of Object.keys(DB.settings)) if (DB.settings[k].vault_id === body.p_vault) delete DB.settings[k]; return json(r, 200, n); }
   if (path === '/rest/v1/rpc/my_vaults') return json(r, 200, DB.members.filter(m => m.user_id === me).map(m => { const v = DB.vaults[m.vault_id]; return { id: v.id, name: v.name, salt: v.salt, check_blob: v.check_blob, join_code: m.role === 'owner' ? v.join_code : null, role: m.role }; }));
+  if (path === '/rest/v1/rpc/set_vault_check') { const own = DB.members.some(m => m.vault_id === body.p_vault && m.user_id === me && m.role === 'owner'); if (!own) return json(r, 400, { message: 'only the owner of this shared log can change its data password check' }); DB.vaults[body.p_vault].check_blob = body.p_check; return json(r, 200, null); }
   if (path === '/rest/v1/rpc/create_vault') { const v = { id: uid(), name: body.p_name, salt: body.p_salt, check_blob: body.p_check, join_code: crypto.randomBytes(6).toString('hex'), created_by: me }; DB.vaults[v.id] = v; DB.members.push({ vault_id: v.id, user_id: me, role: 'owner' }); return json(r, 200, [{ id: v.id, join_code: v.join_code }]); }
   if (path === '/rest/v1/rpc/join_vault') { const v = Object.values(DB.vaults).find(x => x.join_code === body.p_code); if (!v) return json(r, 400, { message: 'no shared log has that code' }); if (!isMember(v.id)) DB.members.push({ vault_id: v.id, user_id: me, role: 'editor' }); return json(r, 200, v.id); }
   const vq = (u.searchParams.get('vault_id') || '').replace('eq.', '');
@@ -152,6 +153,17 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   console.log('server row readable again:', Object.values(DB.days).find(x => x.ds === '2026-12-08').blob.data !== 'AAAA' + String(goodBlob.data).slice(4), '| notice gone:', !(await cardText(A)).includes('Could not be read'));
   expect('overwrite from this device clears the notice', !(await cardText(A)).includes('Could not be read'));
   // Owner wipes the shared log: editor B has no button; A needs the code; server rows go; A keeps or clears local copy
+  // Owner changed the data password on their device (Bob's case): the log still checks against the password it was created with, so
+  // other devices typing the owner's current password are refused. The owner re-stamps the log from Settings; B switches and reads again.
+  const changePw = async (p, pw) => { await settingsTab(p); await clickText(p, 'button', 'Change data password'); await sleep(300); const i = await p.$$('.modal input[type=password]'); await i[0].type(pw); await i[1].type(pw); await p.click('.modal button[type=submit]'); await sleep(2500); };
+  await changePw(A, 'second-secret'); await clickText(A, '.tabs button', 'School'); await A.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2500);
+  expect('owner with a changed password is refused by the old check', (await A.$eval('.statusbar', e => e.innerText)).includes('Shared: problem'));
+  await settingsTab(A); await clickText(A, 'button', "Use this device's data password for the log"); await sleep(8000);
+  expect('owner syncs again after re-stamp', /Last sync \| \d/.test(await cardText(A)));
+  await changePw(B, 'second-secret'); await clickText(B, '.tabs button', 'School'); await B.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(4000); await setDate(B, aDate); await sleep(300);
+  expect('B with the new password reads the owner days', (await B.$eval('#b-lunch', e => e.value)) === 'Written while signed out');
+  await changePw(C, 'second-secret'); await clickText(C, '.tabs button', 'School'); await C.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(4000);
+  expect('C (was wrong) now passes the check with the new password', !(await C.$eval('.statusbar', e => e.innerText)).includes('Shared: problem'));
   await settingsTab(B); console.log('B (editor) sees delete button?', await B.evaluate(() => [...document.querySelectorAll('button')].some(b => b.textContent.startsWith('Delete shared log'))));
   await settingsTab(A); const daysBefore = Object.keys(DB.days).length;
   await clickText(A, 'button', 'Delete shared log'); await sleep(300);

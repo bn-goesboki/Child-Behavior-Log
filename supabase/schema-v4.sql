@@ -101,4 +101,16 @@ create trigger days_archive after update on public.days for each row when (old.b
 revoke all on function public.is_owner(uuid), public.remove_member(uuid, text), public.leave_vault(uuid), public.rotate_join_code(uuid), public.join_vault(text) from public;
 grant execute on function public.is_owner(uuid), public.remove_member(uuid, text), public.leave_vault(uuid), public.rotate_join_code(uuid), public.join_vault(text) to authenticated;
 
+-- I) The owner can make their current data password the log's password: a new check blob (same salt, so the days keep their key derivation).
+--    The app then re-uploads every day it holds under that password; days it does not hold stay unreadable until a device that has them syncs.
+create or replace function public.set_vault_check(p_vault uuid, p_check jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_owner(p_vault) then raise exception 'only the owner of this shared log can change its data password check'; end if;
+  if pg_column_size(p_check) >= 1024 then raise exception 'check blob too large'; end if;
+  update public.vaults set check_blob = p_check where id = p_vault;
+end $$;
+revoke all on function public.set_vault_check(uuid, jsonb) from public;
+grant execute on function public.set_vault_check(uuid, jsonb) to authenticated;
+
 notify pgrst, 'reload schema';
