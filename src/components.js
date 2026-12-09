@@ -290,20 +290,17 @@ function InsightsView({ insights, status }) {
 // ── Charts ──────────────────────────────────────────────────────────────────
 function ChartsView({ rows, settings }) {
   const R = window.Recharts;
-  const [goals, setGoals] = useState(['mood', 't_bedtime']);
+  const [goals, setGoals] = useState(['mood', 'moodSchool', 'moodHome']);
   const [range, setRange] = useState('all');
   const [days, setDays] = useState('all');   // all | school | weekend
   const cut = range === 'all' ? '' : addDays(todayStr(), range === '2w' ? -14 : -28);
   const vars = settings.variables.filter(v => v.active);   // every active variable gets a chart; a new one appears here on its own
   // Right axis (minutes): time-of-day variables as minutes late (+) or early (−) against the target bedtime; durations in minutes or hours at their real value. Counts and yes/no keep their own charts below.
-  const isDur = v => v.type === 'number' && /^(min|mins|minutes|h|hr|hrs|hours)$/i.test(v.unit || '');
-  const tvars = vars.filter(v => v.type === 'time' || isDur(v));
-  const series = ['mood', 'moodSchool', 'moodHome', ...tvars.map(v => 't_' + v.id)];
+  const series = ['mood', 'moodSchool', 'moodHome'];   // the top chart is mood only; every variable has its own chart below
   const target = bedtimeMinutes(settings.targetBedtime || '19:30');
   const base = useMemo(() => rows.filter(r => days === 'all' || (days === 'weekend' ? r.weekend : r.school)), [rows, days]);
   const smoothed = useMemo(() => {
     const out = base.map(r => ({ ...r }));
-    for (const v of tvars) out.forEach(r => { const x = r['v_' + v.id]; r['t_' + v.id] = !Number.isFinite(x) ? null : v.type === 'time' ? x - target : /^h/i.test(v.unit || '') ? Math.round(x * 60) : x; });
     for (const k of [...series, ...vars.map(v => 'v_' + v.id)]) { const sm = rollingMean(out, k, days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2); out.forEach((r, i) => { r[k + '_s'] = sm[i]; }); }
     return out;
   }, [base, settings, days]);
@@ -311,15 +308,13 @@ function ChartsView({ rows, settings }) {
   const data = smoothed.filter(r => r.ds >= cut);
   const axis = { stroke: '#9ca3af', fontSize: 12 };
   const PAL = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--c7)', 'var(--c8)'];   // themed: light and dark values in the stylesheet
-  const tvarOf = k => tvars.find(v => 't_' + v.id === k);
-  const nameOf = k => k === 'mood' ? 'Mood (all notes)' : k === 'moodSchool' ? 'Mood at school' : k === 'moodHome' ? 'Mood at home' : k.startsWith('t_') ? ((tvarOf(k) || {}).label || k) + (tvarOf(k) && tvarOf(k).type === 'time' ? ' (min vs target)' : ' (min)') : goalLabel(k);
-  const colorOf = k => k === 'mood' ? 'var(--ink)' : k === 'moodSchool' ? 'var(--c1)' : k === 'moodHome' ? 'var(--c2)' : PAL[(tvars.findIndex(v => 't_' + v.id === k) + 2) % PAL.length];
+  const nameOf = k => k === 'mood' ? 'Mood (all notes)' : k === 'moodSchool' ? 'Mood at school' : k === 'moodHome' ? 'Mood at home' : goalLabel(k);
+  const colorOf = k => k === 'mood' ? 'var(--ink)' : k === 'moodSchool' ? 'var(--c1)' : k === 'moodHome' ? 'var(--c2)' : 'var(--c4)';
   // Quiet tooltip: date plus the averaged lines only, no cursor line
   const Quiet = ({ active, payload, label, fmt }) => active && payload && payload.length ? h('div', { className: 'qt' }, h('b', null, label), payload.filter(p => String(p.dataKey).endsWith('_s') && p.value != null).map(p => h('div', null, p.name.replace(/ \(\d+-day avg\)$/, '') + ': ' + (fmt ? fmt(p.value) : Math.round(p.value))))) : null;
   const pair = (k, color, yAxisId) => [
     h(R.Line, { key: k, yAxisId, type: 'linear', dataKey: k, name: nameOf(k) + ' (daily)', stroke: color, strokeWidth: 1, strokeOpacity: 0.3, dot: false, connectNulls: false, isAnimationActive: false }),
     h(R.Line, { key: k + '_s', yAxisId, type: 'linear', dataKey: k + '_s', name: nameOf(k) + ' (' + ROLLING_DAYS + '-day avg)', stroke: color, strokeWidth: 2.5, dot: false, connectNulls: true, isAnimationActive: false })];
-  const showRight = goals.some(g => g.startsWith('t_')), showTarget = goals.some(g => (tvarOf(g) || {}).type === 'time');
   const yAxisFor = v => v.type === 'yesno' ? { domain: [0, 1], ticks: [0, 1], tickFormatter: x => x ? 'Yes' : 'No' } : v.type === 'choice' ? { domain: [0, Math.max(1, v.options.length - 1)], ticks: v.options.map((_, i) => i), tickFormatter: i => v.options[i] || '' } : {};
   const unitFor = v => v.unit ? ' (' + v.unit + ')' : v.type === 'time' ? ' (minutes after 6 PM)' : '';
   return h(React.Fragment, null,
@@ -327,7 +322,7 @@ function ChartsView({ rows, settings }) {
       h('span', { className: 'muted', style: { margin: '0 6px' } }, '·'),
       [['all', 'All days'], ['school', 'School days'], ['weekend', 'Weekends only']].map(([k, l]) => h('button', { key: k, className: 'chip', 'aria-pressed': days === k, onClick: () => setDays(k) }, l)),
       h('span', { className: 'muted' }, 'Bold line = ' + (days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2) + '-day centered average; faint line = each day')),
-    h(Card, { title: 'Mood and daily times', right: 'Left axis: mood, 50 is neutral, higher is better. Right axis: minutes. Bedtime is minutes late (+) or early (−) against the target bedtime in Settings' },
+    h(Card, { title: 'Mood, 0–100', right: '50 is neutral, higher is better. Average tone of the day\'s notes' },
       h('div', { className: 'row', style: { marginBottom: 8 } }, series.map(id => h('button', { key: id, className: 'chip', 'aria-pressed': goals.includes(id),
         onClick: () => setGoals(goals.includes(id) ? goals.filter(x => x !== id) : [...goals, id]) }, h('span', { style: { color: colorOf(id) } }, '● '), nameOf(id)))),
       h(R.ResponsiveContainer, { width: '100%', height: 260 },
@@ -335,12 +330,10 @@ function ChartsView({ rows, settings }) {
           h(R.CartesianGrid, { strokeDasharray: '3 3', stroke: 'rgba(128,128,128,.2)' }),
           h(R.XAxis, { dataKey: 'date', tick: axis, stroke: '#9ca3af' }),
           h(R.YAxis, { yAxisId: 'left', domain: [0, 100], ticks: [0, 20, 40, 60, 80, 100], tick: axis, stroke: '#9ca3af', width: 56, tickFormatter: y => y === 100 ? 'better' : y === 0 ? 'worse' : y === 50 ? 'neutral' : y }),
-          h(R.YAxis, { yAxisId: 'right', orientation: 'right', hide: !showRight, tick: axis, stroke: '#9ca3af', width: 48, label: { value: 'minutes', angle: 90, position: 'insideRight', fill: '#9ca3af', fontSize: 11 } }),
           h(R.ReferenceArea, { yAxisId: 'left', y1: 40, y2: 60, fill: 'var(--band)', stroke: 'none', label: { value: 'neutral 40–60', position: 'insideTopLeft', fill: '#9ca3af', fontSize: 11 } }),
           h(R.ReferenceLine, { yAxisId: 'left', y: 50, stroke: '#9ca3af', strokeDasharray: '4 4' }),
-          showTarget && h(R.ReferenceLine, { yAxisId: 'right', y: 0, stroke: 'var(--c3)', strokeDasharray: '2 4', label: { value: 'target bedtime', position: 'insideBottomRight', fill: '#9ca3af', fontSize: 11 } }),
           h(R.Tooltip, { content: h(Quiet), cursor: false, isAnimationActive: false }),
-          goals.flatMap(g => pair(g, colorOf(g), g.startsWith('t_') ? 'right' : 'left'))))),
+          goals.flatMap(g => pair(g, colorOf(g), 'left'))))),
     vars.map(v => h(Card, { key: v.id, title: v.label + unitFor(v), right: data.some(r => r['v_' + v.id] != null) ? null : 'no values yet' },
       h(R.ResponsiveContainer, { width: '100%', height: 140 },
         h(R.LineChart, { data, margin: { top: 5, right: 10, left: v.type === 'choice' ? 20 : -20, bottom: 0 } },

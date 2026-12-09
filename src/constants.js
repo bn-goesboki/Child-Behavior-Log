@@ -2,7 +2,7 @@
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.7.1';
+const APP_VERSION = '0.7.2';
 const ICON_DATA = /*__ICON__*/''/*__END_ICON__*/;   // data URL of the app icon, filled in by build.py
 const APP_NAME = 'Behavior Log';
 const SAVE_DEBOUNCE_MS = 800;
