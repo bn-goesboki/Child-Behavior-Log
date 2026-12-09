@@ -92,18 +92,21 @@ function App() {
     try {
       const stored = await Storage.readFile(file);
       const apply = raw => {
-        const s = Security.validateSettings(raw.settings), days = Security.validateEntries(raw.entries, s), n = Object.keys(days).length;
+        // A file may carry days only (for example a restore built from an older spreadsheet); then this device's settings stay as they are
+        const hasSettings = !!raw.settings && typeof raw.settings === 'object';
+        const s = Security.validateSettings(hasSettings ? raw.settings : settings), days = Security.validateEntries(raw.entries, s), n = Object.keys(days).length;
         const keys = { apiKey: settings.apiKey, geminiKey: settings.geminiKey, onlineVerified: settings.onlineVerified, onlineAck: settings.onlineAck };
         // An import is a deliberate restore: the file's settings win over this device and over the shared log (stamped now so they sync out),
         // and with Replace every day from the file is stamped now too, so it overwrites the shared copy instead of losing to it.
         const now = new Date().toISOString();
-        const fileSettings = { ...raw.settings, ...keys, _u: now };
+        const fileSettings = hasSettings ? { ...s, ...keys, _u: now } : settings;
+        const settingsNote = hasSettings ? 'settings taken from the file' : 'settings unchanged (the file has none)';
         const dates = Object.keys(days).sort();
-        const replace = () => { adopt({ entries: Object.fromEntries(Object.entries(days).map(([ds, e]) => [ds, { ...e, _u: now }])), settings: fileSettings }, false); setImporting(null); toast('Replaced with ' + n + ' days and the settings from the file'); };
+        const replace = () => { adopt({ entries: Object.fromEntries(Object.entries(days).map(([ds, e]) => [ds, { ...e, _u: now }])), settings: fileSettings }, false); setImporting(null); toast('Replaced with ' + n + ' days, ' + settingsNote); };
         const merge = () => {
           const m = Sync.mergeDays(isSample ? {} : entries, Object.entries(days).map(([ds, entry]) => ({ ds, _u: entry._u, entry })));
           adopt({ entries: m.entries, settings: fileSettings }, false); setImporting(null);
-          toast('Merged: ' + n + ' days from the file, ' + Object.keys(m.entries).length + ' days now, settings taken from the file');
+          toast('Merged: ' + n + ' days from the file, ' + Object.keys(m.entries).length + ' days now, ' + settingsNote);
         };
         const choose = { stage: 'choose', fileName: file.name, days: n, first: dates[0], last: dates[dates.length - 1], onMerge: merge, onCancel: () => setImporting(null) };
         choose.onReplace = () => setImporting({ stage: 'confirm-replace', fileName: file.name, days: n, local: isSample ? 0 : Object.keys(entries).length, shared: shared.state.status === 'ready', onExport, onConfirm: replace, onCancel: () => setImporting(choose) });

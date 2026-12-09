@@ -1,0 +1,31 @@
+const puppeteer = require('puppeteer-core'); const fs = require('fs');
+const M='/tmp/pt/node_modules/'; const MAP = { 'react@18.3.1/umd/react.production.min.js': M+'react/umd/react.production.min.js', 'react-dom@18.3.1/umd/react-dom.production.min.js': M+'react-dom/umd/react-dom.production.min.js', 'prop-types@15.8.1/prop-types.min.js': M+'prop-types/prop-types.min.js', 'recharts@2.12.7/umd/Recharts.js': M+'recharts/umd/Recharts.js' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clickText = (p, sel, text) => p.evaluate((sel, text) => { const b = [...document.querySelectorAll(sel)].find(x => x.textContent.trim().startsWith(text)); if (!b) throw new Error('no ' + text); b.click(); }, sel, text);
+const expect = (name, cond) => { if (!cond) throw new Error('EXPECT failed: ' + name); console.log('  ok:', name); };
+(async () => {
+  const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--allow-file-access-from-files'], userDataDir: fs.mkdtempSync('/tmp/pp-') });
+  const p = await b.newPage(); await p.setRequestInterception(true); const errs = [];
+  p.on('request', r => { const u = r.url(); if (u.startsWith('https://unpkg.com/')) { const f = MAP[u.slice(18)]; return f ? r.respond({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/javascript', body: fs.readFileSync(f) }) : r.abort(); } if (!u.startsWith('file:')) return r.abort(); r.continue(); });
+  p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+  await p.goto('file://' + process.argv[2]); await sleep(1500);
+  // start like Bob: erase the sample, give the student a name, then import the restore file with Merge
+  await clickText(p, '.tabs button', 'Settings'); await sleep(300); await clickText(p, 'button', 'Erase all data'); await sleep(800);
+  await clickText(p, '.tabs button', 'Settings'); await sleep(300);
+  await p.evaluate(() => { const i = [...document.querySelectorAll('label.field')].filter(l => l.innerText.startsWith('Name shown in the header')).map(l => l.querySelector('input'))[0]; const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(i, 'Rhea'); i.dispatchEvent(new Event('input', { bubbles: true })); }); await sleep(400);
+  const input = await p.$('input[type=file]'); await input.uploadFile(process.argv[3]); await sleep(1000);
+  console.log('dialog:', await p.$eval('.modal', e => e.innerText.replace(/\n/g, ' | ').slice(0, 200)).catch(() => 'none'));
+  await clickText(p, '.modal button', 'Merge'); await sleep(1500);
+  console.log('toast:', await p.$eval('.toast', e => e.innerText).catch(() => 'none'));
+  const d = await p.evaluate(() => JSON.parse(atob(JSON.parse(localStorage.getItem('behavior_log_v1')).data)));
+  expect('21 days stored', Object.keys(d.entries).length === 21);
+  expect('student name kept (settings untouched by a days-only file)', d.settings.childName === 'Rhea');
+  expect('11/17 recess note present', d.entries['2026-11-17'].blocks.recesspm.startsWith('Punched classmate'));
+  expect('11/26 is a non-school day with a home note', d.entries['2026-11-26'].school === false && d.entries['2026-11-26'].home.startsWith('Thanksgiving'));
+  expect('12/7 exercise and screen time', d.entries['2026-12-07'].vars.exercise === 1.5 && d.entries['2026-12-07'].vars.screen === 30);
+  await clickText(p, '.tabs button', 'School'); await p.evaluate(() => { const i = document.querySelector('input[type=date]'); const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(i, '2026-12-07'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }); await sleep(2500);
+  console.log('12/7 UFLI shows:', await p.$eval('#b-ufli', e => e.value), '| chips:', await p.evaluate(() => [...document.querySelectorAll('.block')].find(b => b.innerText.includes('UFLI')).innerText.replace(/\n/g, ' | ').slice(0, 200)));
+  await clickText(p, '.tabs button', 'Goals'); await sleep(1500); console.log('Goals:', await p.evaluate(() => document.querySelector('main').innerText.replace(/\n/g, ' | ').slice(0, 400)));
+  await clickText(p, '.tabs button', 'Insights'); await sleep(1500); console.log('Insights:', await p.evaluate(() => document.querySelector('main').innerText.replace(/\n/g, ' | ').slice(0, 300)));
+  console.log('errors:', errs); await b.close();
+})().catch(e => { console.log('FAIL', e.message); process.exit(1); });

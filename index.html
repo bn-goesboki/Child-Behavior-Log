@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Behavior Log</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-WT70FfwOBdCjNwXn1cFCipPfsdVYmm+Udo2/noxFS0g=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-dBkbQqHlM4cYo9xWL+HtS3iq6sqUjrNQxZSi6LKVaew=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2563eb">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -10764,18 +10764,21 @@ function App() {
     try {
       const stored = await Storage.readFile(file);
       const apply = raw => {
-        const s = Security.validateSettings(raw.settings), days = Security.validateEntries(raw.entries, s), n = Object.keys(days).length;
+        // A file may carry days only (for example a restore built from an older spreadsheet); then this device's settings stay as they are
+        const hasSettings = !!raw.settings && typeof raw.settings === 'object';
+        const s = Security.validateSettings(hasSettings ? raw.settings : settings), days = Security.validateEntries(raw.entries, s), n = Object.keys(days).length;
         const keys = { apiKey: settings.apiKey, geminiKey: settings.geminiKey, onlineVerified: settings.onlineVerified, onlineAck: settings.onlineAck };
         // An import is a deliberate restore: the file's settings win over this device and over the shared log (stamped now so they sync out),
         // and with Replace every day from the file is stamped now too, so it overwrites the shared copy instead of losing to it.
         const now = new Date().toISOString();
-        const fileSettings = { ...raw.settings, ...keys, _u: now };
+        const fileSettings = hasSettings ? { ...s, ...keys, _u: now } : settings;
+        const settingsNote = hasSettings ? 'settings taken from the file' : 'settings unchanged (the file has none)';
         const dates = Object.keys(days).sort();
-        const replace = () => { adopt({ entries: Object.fromEntries(Object.entries(days).map(([ds, e]) => [ds, { ...e, _u: now }])), settings: fileSettings }, false); setImporting(null); toast('Replaced with ' + n + ' days and the settings from the file'); };
+        const replace = () => { adopt({ entries: Object.fromEntries(Object.entries(days).map(([ds, e]) => [ds, { ...e, _u: now }])), settings: fileSettings }, false); setImporting(null); toast('Replaced with ' + n + ' days, ' + settingsNote); };
         const merge = () => {
           const m = Sync.mergeDays(isSample ? {} : entries, Object.entries(days).map(([ds, entry]) => ({ ds, _u: entry._u, entry })));
           adopt({ entries: m.entries, settings: fileSettings }, false); setImporting(null);
-          toast('Merged: ' + n + ' days from the file, ' + Object.keys(m.entries).length + ' days now, settings taken from the file');
+          toast('Merged: ' + n + ' days from the file, ' + Object.keys(m.entries).length + ' days now, ' + settingsNote);
         };
         const choose = { stage: 'choose', fileName: file.name, days: n, first: dates[0], last: dates[dates.length - 1], onMerge: merge, onCancel: () => setImporting(null) };
         choose.onReplace = () => setImporting({ stage: 'confirm-replace', fileName: file.name, days: n, local: isSample ? 0 : Object.keys(entries).length, shared: shared.state.status === 'ready', onExport, onConfirm: replace, onCancel: () => setImporting(choose) });
