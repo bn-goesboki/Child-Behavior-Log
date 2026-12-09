@@ -290,31 +290,36 @@ function InsightsView({ insights, status }) {
 // ── Charts ──────────────────────────────────────────────────────────────────
 function ChartsView({ rows, settings }) {
   const R = window.Recharts;
-  const [goals, setGoals] = useState(['mood', 'moodHome']);
+  const [goals, setGoals] = useState(['mood', 't_bedtime']);
   const [range, setRange] = useState('all');
   const [days, setDays] = useState('all');   // all | school | weekend
   const cut = range === 'all' ? '' : addDays(todayStr(), range === '2w' ? -14 : -28);
   const vars = settings.variables.filter(v => v.active);   // every active variable gets a chart; a new one appears here on its own
-  const series = ['mood', 'moodSchool', 'moodHome', ...vars.map(v => 'n_' + v.id)];   // n_<id> = the variable scaled 0–100 (min–max over the shown days)
+  // Right axis (minutes): time-of-day variables as minutes late (+) or early (−) against the target bedtime; durations in minutes or hours at their real value. Counts and yes/no keep their own charts below.
+  const isDur = v => v.type === 'number' && /^(min|mins|minutes|h|hr|hrs|hours)$/i.test(v.unit || '');
+  const tvars = vars.filter(v => v.type === 'time' || isDur(v));
+  const series = ['mood', 'moodSchool', 'moodHome', ...tvars.map(v => 't_' + v.id)];
+  const target = bedtimeMinutes(settings.targetBedtime || '19:30');
   const base = useMemo(() => rows.filter(r => days === 'all' || (days === 'weekend' ? r.weekend : r.school)), [rows, days]);
   const smoothed = useMemo(() => {
     const out = base.map(r => ({ ...r }));
-    for (const v of vars) {   // normalized copy of each variable, 0–100, so it can sit on the mood chart
-      const vals = out.map(r => r['v_' + v.id]).filter(Number.isFinite); const lo = Math.min(...vals), hi = Math.max(...vals);
-      out.forEach(r => { const x = r['v_' + v.id]; r['n_' + v.id] = Number.isFinite(x) && hi > lo ? Math.round(100 * (x - lo) / (hi - lo)) : (Number.isFinite(x) ? 50 : null); });
-    }
+    for (const v of tvars) out.forEach(r => { const x = r['v_' + v.id]; r['t_' + v.id] = !Number.isFinite(x) ? null : v.type === 'time' ? x - target : /^h/i.test(v.unit || '') ? Math.round(x * 60) : x; });
     for (const k of [...series, ...vars.map(v => 'v_' + v.id)]) { const sm = rollingMean(out, k, days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2); out.forEach((r, i) => { r[k + '_s'] = sm[i]; }); }
     return out;
   }, [base, settings, days]);
   if (!R) return h(Card, null, 'Charts library did not load (offline?).');
   const data = smoothed.filter(r => r.ds >= cut);
   const axis = { stroke: '#9ca3af', fontSize: 12 };
-  const PAL = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d', '#ea580c'];
-  const nameOf = k => k === 'mood' ? 'Mood (all notes)' : k === 'moodSchool' ? 'Mood at school' : k === 'moodHome' ? 'Mood at home' : k.startsWith('n_') ? ((vars.find(v => 'n_' + v.id === k) || {}).label || k) + ' (scaled)' : goalLabel(k);
-  const colorOf = k => k === 'mood' ? '#111827' : k === 'moodSchool' ? '#2563eb' : k === 'moodHome' ? '#059669' : PAL[(vars.findIndex(v => 'n_' + v.id === k) + 3) % PAL.length];
-  const pair = (k, color) => [
-    h(R.Line, { key: k, type: 'linear', dataKey: k, name: nameOf(k) + ' (daily)', stroke: color, strokeWidth: 1, strokeOpacity: 0.3, dot: false, connectNulls: false, isAnimationActive: false }),
-    h(R.Line, { key: k + '_s', type: 'linear', dataKey: k + '_s', name: nameOf(k) + ' (' + ROLLING_DAYS + '-day avg)', stroke: color, strokeWidth: 2.5, dot: false, connectNulls: true, isAnimationActive: false })];
+  const PAL = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--c7)', 'var(--c8)'];   // themed: light and dark values in the stylesheet
+  const tvarOf = k => tvars.find(v => 't_' + v.id === k);
+  const nameOf = k => k === 'mood' ? 'Mood (all notes)' : k === 'moodSchool' ? 'Mood at school' : k === 'moodHome' ? 'Mood at home' : k.startsWith('t_') ? ((tvarOf(k) || {}).label || k) + (tvarOf(k) && tvarOf(k).type === 'time' ? ' (min vs target)' : ' (min)') : goalLabel(k);
+  const colorOf = k => k === 'mood' ? 'var(--ink)' : k === 'moodSchool' ? 'var(--c1)' : k === 'moodHome' ? 'var(--c2)' : PAL[(tvars.findIndex(v => 't_' + v.id === k) + 2) % PAL.length];
+  // Quiet tooltip: date plus the averaged lines only, no cursor line
+  const Quiet = ({ active, payload, label, fmt }) => active && payload && payload.length ? h('div', { className: 'qt' }, h('b', null, label), payload.filter(p => String(p.dataKey).endsWith('_s') && p.value != null).map(p => h('div', null, p.name.replace(/ \(\d+-day avg\)$/, '') + ': ' + (fmt ? fmt(p.value) : Math.round(p.value))))) : null;
+  const pair = (k, color, yAxisId) => [
+    h(R.Line, { key: k, yAxisId, type: 'linear', dataKey: k, name: nameOf(k) + ' (daily)', stroke: color, strokeWidth: 1, strokeOpacity: 0.3, dot: false, connectNulls: false, isAnimationActive: false }),
+    h(R.Line, { key: k + '_s', yAxisId, type: 'linear', dataKey: k + '_s', name: nameOf(k) + ' (' + ROLLING_DAYS + '-day avg)', stroke: color, strokeWidth: 2.5, dot: false, connectNulls: true, isAnimationActive: false })];
+  const showRight = goals.some(g => g.startsWith('t_')), showTarget = goals.some(g => (tvarOf(g) || {}).type === 'time');
   const yAxisFor = v => v.type === 'yesno' ? { domain: [0, 1], ticks: [0, 1], tickFormatter: x => x ? 'Yes' : 'No' } : v.type === 'choice' ? { domain: [0, Math.max(1, v.options.length - 1)], ticks: v.options.map((_, i) => i), tickFormatter: i => v.options[i] || '' } : {};
   const unitFor = v => v.unit ? ' (' + v.unit + ')' : v.type === 'time' ? ' (minutes after 6 PM)' : '';
   return h(React.Fragment, null,
@@ -322,21 +327,27 @@ function ChartsView({ rows, settings }) {
       h('span', { className: 'muted', style: { margin: '0 6px' } }, '·'),
       [['all', 'All days'], ['school', 'School days'], ['weekend', 'Weekends only']].map(([k, l]) => h('button', { key: k, className: 'chip', 'aria-pressed': days === k, onClick: () => setDays(k) }, l)),
       h('span', { className: 'muted' }, 'Bold line = ' + (days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2) + '-day centered average; faint line = each day')),
-    h(Card, { title: 'Mood and daily variables, scaled 0–100', right: 'Each variable is scaled to its own low–high over the shown days, so lines can be compared by shape' },
+    h(Card, { title: 'Mood and daily times', right: 'Left axis: mood, 50 is neutral, higher is better. Right axis: minutes. Bedtime is minutes late (+) or early (−) against the target bedtime in Settings' },
       h('div', { className: 'row', style: { marginBottom: 8 } }, series.map(id => h('button', { key: id, className: 'chip', 'aria-pressed': goals.includes(id),
         onClick: () => setGoals(goals.includes(id) ? goals.filter(x => x !== id) : [...goals, id]) }, h('span', { style: { color: colorOf(id) } }, '● '), nameOf(id)))),
       h(R.ResponsiveContainer, { width: '100%', height: 260 },
-        h(R.LineChart, { data, margin: { top: 5, right: 10, left: -20, bottom: 0 } },
+        h(R.LineChart, { data, margin: { top: 5, right: 10, left: 8, bottom: 0 } },
           h(R.CartesianGrid, { strokeDasharray: '3 3', stroke: 'rgba(128,128,128,.2)' }),
-          h(R.XAxis, { dataKey: 'date', tick: axis, stroke: '#9ca3af' }), h(R.YAxis, { domain: [0, 100], tick: axis, stroke: '#9ca3af' }),
-          h(R.Tooltip, { formatter: v => v }),
-          goals.flatMap(g => pair(g, colorOf(g)))))),
+          h(R.XAxis, { dataKey: 'date', tick: axis, stroke: '#9ca3af' }),
+          h(R.YAxis, { yAxisId: 'left', domain: [0, 100], ticks: [0, 20, 40, 60, 80, 100], tick: axis, stroke: '#9ca3af', width: 56, tickFormatter: y => y === 100 ? 'better' : y === 0 ? 'worse' : y === 50 ? 'neutral' : y }),
+          h(R.YAxis, { yAxisId: 'right', orientation: 'right', hide: !showRight, tick: axis, stroke: '#9ca3af', width: 48, label: { value: 'minutes', angle: 90, position: 'insideRight', fill: '#9ca3af', fontSize: 11 } }),
+          h(R.ReferenceArea, { yAxisId: 'left', y1: 40, y2: 60, fill: 'var(--band)', stroke: 'none', label: { value: 'neutral 40–60', position: 'insideTopLeft', fill: '#9ca3af', fontSize: 11 } }),
+          h(R.ReferenceLine, { yAxisId: 'left', y: 50, stroke: '#9ca3af', strokeDasharray: '4 4' }),
+          showTarget && h(R.ReferenceLine, { yAxisId: 'right', y: 0, stroke: 'var(--c3)', strokeDasharray: '2 4', label: { value: 'target bedtime', position: 'insideBottomRight', fill: '#9ca3af', fontSize: 11 } }),
+          h(R.Tooltip, { content: h(Quiet), cursor: false, isAnimationActive: false }),
+          goals.flatMap(g => pair(g, colorOf(g), g.startsWith('t_') ? 'right' : 'left'))))),
     vars.map(v => h(Card, { key: v.id, title: v.label + unitFor(v), right: data.some(r => r['v_' + v.id] != null) ? null : 'no values yet' },
       h(R.ResponsiveContainer, { width: '100%', height: 140 },
         h(R.LineChart, { data, margin: { top: 5, right: 10, left: v.type === 'choice' ? 20 : -20, bottom: 0 } },
           h(R.CartesianGrid, { strokeDasharray: '3 3', stroke: 'rgba(128,128,128,.2)' }),
           h(R.XAxis, { dataKey: 'date', tick: axis, stroke: '#9ca3af' }), h(R.YAxis, { tick: axis, stroke: '#9ca3af', ...yAxisFor(v) }),
-          h(R.Tooltip, { formatter: x => v.type === 'yesno' ? (x >= 0.5 ? 'Yes' : 'No') : v.type === 'choice' ? (Number.isInteger(x) ? v.options[x] : x) : x }), ...pair('v_' + v.id, '#2563eb'))))));
+          v.type === 'time' && h(R.ReferenceLine, { y: target, stroke: 'var(--c3)', strokeDasharray: '2 4', label: { value: 'target ' + (settings.targetBedtime || '19:30'), position: 'insideTopRight', fill: '#9ca3af', fontSize: 11 } }),
+          h(R.Tooltip, { content: h(Quiet, { fmt: x => v.type === 'yesno' ? (x >= 0.5 ? 'Yes' : 'No') : v.type === 'choice' ? (v.options[Math.round(x)] || Math.round(x * 10) / 10) : Math.round(x * 10) / 10 }), cursor: false, isAnimationActive: false }), ...pair('v_' + v.id, 'var(--c1)'))))));
 }
 
 // ── Settings ────────────────────────────────────────────────────────────────
@@ -465,7 +476,8 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
         h('button', { className: 'btn', onClick: onReset }, 'Reload sample data'),
         h('button', { className: 'btn danger', onClick: onErase }, 'Erase all data'))),
     h(SharedStorageCard, { shared, password, toast }),
-    h(Card, { title: 'Student' }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240))),
+    h(Card, { title: 'Student' }, h('div', { className: 'row', style: { gap: 16, alignItems: 'flex-end' } }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240)),
+      h('label', { className: 'field' }, 'Target bedtime (charts show minutes early or late against it)', h('input', { type: 'time', value: settings.targetBedtime || '19:30', onChange: e => Security.isTime(e.target.value) && upd({ targetBedtime: e.target.value }) })))),
     h(Card, { title: 'Note scoring engines', right: h(Badge, { kind: 'ok' }, notes.length + ' notes scored · no key needed') },
       h('p', { className: 'muted', style: { marginTop: 0 } }, 'Scoring is automatic: every note is scored the moment it is typed or loaded by each engine that is on, then reconciled (weights in brackets). The three local engines run offline in this file and need no key or internet. One online model can be added on top; only one can be selected at a time.'),
       h('div', { className: 'row' }, ENGINES.filter(e => e.local).map(e => h('label', { key: e.id, className: 'row', style: { marginRight: 12 } },

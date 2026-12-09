@@ -4,15 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Behavior Log</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-suVW1v2gIC33IzTlpIygzU4IID7XbPIJ/yzETT/XycY=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-AzMohDnwRU5FOPm8L0InILVOqcGZ2mshvTYi7kSSH8w=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2563eb">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#f6f7f9;--surface:#fff;--border:#e3e6ea;--text:#111827;--sub:#4b5563;--faint:#6b7280;--accent:#2563eb;--accent-soft:#eff6ff;--input:#fff;--input-border:#d1d5db;
---ok:#15803d;--ok-soft:#dcfce7;--mild:#a16207;--mild-soft:#fef9c3;--mod:#c2410c;--mod-soft:#ffedd5;--sev:#b91c1c;--sev-soft:#fee2e2;--warn:#b45309;--warn-soft:#fef3c7;--bad:#b91c1c;--bad-soft:#fee2e2;--muted-soft:#f3f4f6;--wk:#6d28d9;--wk-soft:#f3f0ff;color-scheme:light dark}
+--ok:#15803d;--ok-soft:#dcfce7;--mild:#a16207;--mild-soft:#fef9c3;--mod:#c2410c;--mod-soft:#ffedd5;--sev:#b91c1c;--sev-soft:#fee2e2;--warn:#b45309;--warn-soft:#fef3c7;--bad:#b91c1c;--bad-soft:#fee2e2;--muted-soft:#f3f4f6;--wk:#6d28d9;--wk-soft:#f3f0ff;--ink:#111827;--c1:#2563eb;--c2:#047857;--c3:#b45309;--c4:#6d28d9;--c5:#be185d;--c6:#0e7490;--c7:#4d7c0f;--c8:#c2410c;--band:rgba(37,99,235,.08);color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1115;--surface:#171a21;--border:#2a2f3a;--text:#f3f4f6;--sub:#c2c7d0;--faint:#8b93a1;--accent:#60a5fa;--accent-soft:#172554;--input:#0f1115;--input-border:#374151;
---ok:#4ade80;--ok-soft:#14532d;--mild:#fde047;--mild-soft:#422006;--mod:#fb923c;--mod-soft:#431407;--sev:#f87171;--sev-soft:#450a0a;--warn:#fbbf24;--warn-soft:#451a03;--bad:#f87171;--bad-soft:#450a0a;--muted-soft:#1f2937;--wk:#c4b5fd;--wk-soft:#2e1065}}
+--ok:#4ade80;--ok-soft:#14532d;--mild:#fde047;--mild-soft:#422006;--mod:#fb923c;--mod-soft:#431407;--sev:#f87171;--sev-soft:#450a0a;--warn:#fbbf24;--warn-soft:#451a03;--bad:#f87171;--bad-soft:#450a0a;--muted-soft:#1f2937;--wk:#c4b5fd;--wk-soft:#2e1065;--ink:#f9fafb;--c1:#7cb0ff;--c2:#4ade80;--c3:#fbbf24;--c4:#c4b5fd;--c5:#f9a8d4;--c6:#67e8f9;--c7:#bef264;--c8:#fdba74;--band:rgba(147,197,253,.12)}}
+.recharts-default-tooltip{display:none}.qt{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-size:12px;color:var(--text);box-shadow:none;opacity:.95}.qt b{font-weight:600}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
 header{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--border)}
@@ -115,7 +116,7 @@ const CONFIG = Object.freeze({"supabaseUrl": "https://bsnziqdxrsbondxgqckg.supab
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.7.0';
+const APP_VERSION = '0.7.1';
 const ICON_DATA = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E";   // data URL of the app icon, filled in by build.py
 const APP_NAME = 'Behavior Log';
 const SAVE_DEBOUNCE_MS = 800;
@@ -313,6 +314,7 @@ const Security = {
     const out = structuredCloneSafe(defaultSettings());
     if (!s || typeof s !== 'object') return out;
     out.childName = this.sanitizeText(s.childName || '', LIMITS.label) || out.childName;
+    if (this.isTime(s.targetBedtime)) out.targetBedtime = s.targetBedtime;
     if (this.isIso(s._u)) out._u = s._u;
     const cleanBlocks = (list, kinds, fallback) => {
       const seen = [];
@@ -434,7 +436,7 @@ function blankEntry() { return { school: null, blocks: {}, homeBlocks: {}, home:
 function defaultSettings() {
   return { childName: 'Student', blocks: DEFAULT_BLOCKS, homeBlocks: DEFAULT_HOME_BLOCKS, variables: DEFAULT_VARIABLES, activities: DEFAULT_ACTIVITIES,
     weekendPlans: Object.fromEntries(Object.entries(DEFAULT_WEEKEND_PLANS).map(([d, rows]) => [d, rows.map(([name, when, minutes]) => ({ name, when, minutes }))])),
-    engines: { rules: true, vader: true, afinn: true }, onlineEngine: 'none', claudeModel: 'claude-opus-5-5', geminiModel: 'gemini-3.5-flash-lite', apiKey: '', geminiKey: '' };
+    targetBedtime: '19:30', engines: { rules: true, vader: true, afinn: true }, onlineEngine: 'none', claudeModel: 'claude-opus-5-5', geminiModel: 'gemini-3.5-flash-lite', apiKey: '', geminiKey: '' };
 }
 
 
@@ -10016,31 +10018,36 @@ function InsightsView({ insights, status }) {
 // ── Charts ──────────────────────────────────────────────────────────────────
 function ChartsView({ rows, settings }) {
   const R = window.Recharts;
-  const [goals, setGoals] = useState(['mood', 'moodHome']);
+  const [goals, setGoals] = useState(['mood', 't_bedtime']);
   const [range, setRange] = useState('all');
   const [days, setDays] = useState('all');   // all | school | weekend
   const cut = range === 'all' ? '' : addDays(todayStr(), range === '2w' ? -14 : -28);
   const vars = settings.variables.filter(v => v.active);   // every active variable gets a chart; a new one appears here on its own
-  const series = ['mood', 'moodSchool', 'moodHome', ...vars.map(v => 'n_' + v.id)];   // n_<id> = the variable scaled 0–100 (min–max over the shown days)
+  // Right axis (minutes): time-of-day variables as minutes late (+) or early (−) against the target bedtime; durations in minutes or hours at their real value. Counts and yes/no keep their own charts below.
+  const isDur = v => v.type === 'number' && /^(min|mins|minutes|h|hr|hrs|hours)$/i.test(v.unit || '');
+  const tvars = vars.filter(v => v.type === 'time' || isDur(v));
+  const series = ['mood', 'moodSchool', 'moodHome', ...tvars.map(v => 't_' + v.id)];
+  const target = bedtimeMinutes(settings.targetBedtime || '19:30');
   const base = useMemo(() => rows.filter(r => days === 'all' || (days === 'weekend' ? r.weekend : r.school)), [rows, days]);
   const smoothed = useMemo(() => {
     const out = base.map(r => ({ ...r }));
-    for (const v of vars) {   // normalized copy of each variable, 0–100, so it can sit on the mood chart
-      const vals = out.map(r => r['v_' + v.id]).filter(Number.isFinite); const lo = Math.min(...vals), hi = Math.max(...vals);
-      out.forEach(r => { const x = r['v_' + v.id]; r['n_' + v.id] = Number.isFinite(x) && hi > lo ? Math.round(100 * (x - lo) / (hi - lo)) : (Number.isFinite(x) ? 50 : null); });
-    }
+    for (const v of tvars) out.forEach(r => { const x = r['v_' + v.id]; r['t_' + v.id] = !Number.isFinite(x) ? null : v.type === 'time' ? x - target : /^h/i.test(v.unit || '') ? Math.round(x * 60) : x; });
     for (const k of [...series, ...vars.map(v => 'v_' + v.id)]) { const sm = rollingMean(out, k, days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2); out.forEach((r, i) => { r[k + '_s'] = sm[i]; }); }
     return out;
   }, [base, settings, days]);
   if (!R) return h(Card, null, 'Charts library did not load (offline?).');
   const data = smoothed.filter(r => r.ds >= cut);
   const axis = { stroke: '#9ca3af', fontSize: 12 };
-  const PAL = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d', '#ea580c'];
-  const nameOf = k => k === 'mood' ? 'Mood (all notes)' : k === 'moodSchool' ? 'Mood at school' : k === 'moodHome' ? 'Mood at home' : k.startsWith('n_') ? ((vars.find(v => 'n_' + v.id === k) || {}).label || k) + ' (scaled)' : goalLabel(k);
-  const colorOf = k => k === 'mood' ? '#111827' : k === 'moodSchool' ? '#2563eb' : k === 'moodHome' ? '#059669' : PAL[(vars.findIndex(v => 'n_' + v.id === k) + 3) % PAL.length];
-  const pair = (k, color) => [
-    h(R.Line, { key: k, type: 'linear', dataKey: k, name: nameOf(k) + ' (daily)', stroke: color, strokeWidth: 1, strokeOpacity: 0.3, dot: false, connectNulls: false, isAnimationActive: false }),
-    h(R.Line, { key: k + '_s', type: 'linear', dataKey: k + '_s', name: nameOf(k) + ' (' + ROLLING_DAYS + '-day avg)', stroke: color, strokeWidth: 2.5, dot: false, connectNulls: true, isAnimationActive: false })];
+  const PAL = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--c7)', 'var(--c8)'];   // themed: light and dark values in the stylesheet
+  const tvarOf = k => tvars.find(v => 't_' + v.id === k);
+  const nameOf = k => k === 'mood' ? 'Mood (all notes)' : k === 'moodSchool' ? 'Mood at school' : k === 'moodHome' ? 'Mood at home' : k.startsWith('t_') ? ((tvarOf(k) || {}).label || k) + (tvarOf(k) && tvarOf(k).type === 'time' ? ' (min vs target)' : ' (min)') : goalLabel(k);
+  const colorOf = k => k === 'mood' ? 'var(--ink)' : k === 'moodSchool' ? 'var(--c1)' : k === 'moodHome' ? 'var(--c2)' : PAL[(tvars.findIndex(v => 't_' + v.id === k) + 2) % PAL.length];
+  // Quiet tooltip: date plus the averaged lines only, no cursor line
+  const Quiet = ({ active, payload, label, fmt }) => active && payload && payload.length ? h('div', { className: 'qt' }, h('b', null, label), payload.filter(p => String(p.dataKey).endsWith('_s') && p.value != null).map(p => h('div', null, p.name.replace(/ \(\d+-day avg\)$/, '') + ': ' + (fmt ? fmt(p.value) : Math.round(p.value))))) : null;
+  const pair = (k, color, yAxisId) => [
+    h(R.Line, { key: k, yAxisId, type: 'linear', dataKey: k, name: nameOf(k) + ' (daily)', stroke: color, strokeWidth: 1, strokeOpacity: 0.3, dot: false, connectNulls: false, isAnimationActive: false }),
+    h(R.Line, { key: k + '_s', yAxisId, type: 'linear', dataKey: k + '_s', name: nameOf(k) + ' (' + ROLLING_DAYS + '-day avg)', stroke: color, strokeWidth: 2.5, dot: false, connectNulls: true, isAnimationActive: false })];
+  const showRight = goals.some(g => g.startsWith('t_')), showTarget = goals.some(g => (tvarOf(g) || {}).type === 'time');
   const yAxisFor = v => v.type === 'yesno' ? { domain: [0, 1], ticks: [0, 1], tickFormatter: x => x ? 'Yes' : 'No' } : v.type === 'choice' ? { domain: [0, Math.max(1, v.options.length - 1)], ticks: v.options.map((_, i) => i), tickFormatter: i => v.options[i] || '' } : {};
   const unitFor = v => v.unit ? ' (' + v.unit + ')' : v.type === 'time' ? ' (minutes after 6 PM)' : '';
   return h(React.Fragment, null,
@@ -10048,21 +10055,27 @@ function ChartsView({ rows, settings }) {
       h('span', { className: 'muted', style: { margin: '0 6px' } }, '·'),
       [['all', 'All days'], ['school', 'School days'], ['weekend', 'Weekends only']].map(([k, l]) => h('button', { key: k, className: 'chip', 'aria-pressed': days === k, onClick: () => setDays(k) }, l)),
       h('span', { className: 'muted' }, 'Bold line = ' + (days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2) + '-day centered average; faint line = each day')),
-    h(Card, { title: 'Mood and daily variables, scaled 0–100', right: 'Each variable is scaled to its own low–high over the shown days, so lines can be compared by shape' },
+    h(Card, { title: 'Mood and daily times', right: 'Left axis: mood, 50 is neutral, higher is better. Right axis: minutes. Bedtime is minutes late (+) or early (−) against the target bedtime in Settings' },
       h('div', { className: 'row', style: { marginBottom: 8 } }, series.map(id => h('button', { key: id, className: 'chip', 'aria-pressed': goals.includes(id),
         onClick: () => setGoals(goals.includes(id) ? goals.filter(x => x !== id) : [...goals, id]) }, h('span', { style: { color: colorOf(id) } }, '● '), nameOf(id)))),
       h(R.ResponsiveContainer, { width: '100%', height: 260 },
-        h(R.LineChart, { data, margin: { top: 5, right: 10, left: -20, bottom: 0 } },
+        h(R.LineChart, { data, margin: { top: 5, right: 10, left: 8, bottom: 0 } },
           h(R.CartesianGrid, { strokeDasharray: '3 3', stroke: 'rgba(128,128,128,.2)' }),
-          h(R.XAxis, { dataKey: 'date', tick: axis, stroke: '#9ca3af' }), h(R.YAxis, { domain: [0, 100], tick: axis, stroke: '#9ca3af' }),
-          h(R.Tooltip, { formatter: v => v }),
-          goals.flatMap(g => pair(g, colorOf(g)))))),
+          h(R.XAxis, { dataKey: 'date', tick: axis, stroke: '#9ca3af' }),
+          h(R.YAxis, { yAxisId: 'left', domain: [0, 100], ticks: [0, 20, 40, 60, 80, 100], tick: axis, stroke: '#9ca3af', width: 56, tickFormatter: y => y === 100 ? 'better' : y === 0 ? 'worse' : y === 50 ? 'neutral' : y }),
+          h(R.YAxis, { yAxisId: 'right', orientation: 'right', hide: !showRight, tick: axis, stroke: '#9ca3af', width: 48, label: { value: 'minutes', angle: 90, position: 'insideRight', fill: '#9ca3af', fontSize: 11 } }),
+          h(R.ReferenceArea, { yAxisId: 'left', y1: 40, y2: 60, fill: 'var(--band)', stroke: 'none', label: { value: 'neutral 40–60', position: 'insideTopLeft', fill: '#9ca3af', fontSize: 11 } }),
+          h(R.ReferenceLine, { yAxisId: 'left', y: 50, stroke: '#9ca3af', strokeDasharray: '4 4' }),
+          showTarget && h(R.ReferenceLine, { yAxisId: 'right', y: 0, stroke: 'var(--c3)', strokeDasharray: '2 4', label: { value: 'target bedtime', position: 'insideBottomRight', fill: '#9ca3af', fontSize: 11 } }),
+          h(R.Tooltip, { content: h(Quiet), cursor: false, isAnimationActive: false }),
+          goals.flatMap(g => pair(g, colorOf(g), g.startsWith('t_') ? 'right' : 'left'))))),
     vars.map(v => h(Card, { key: v.id, title: v.label + unitFor(v), right: data.some(r => r['v_' + v.id] != null) ? null : 'no values yet' },
       h(R.ResponsiveContainer, { width: '100%', height: 140 },
         h(R.LineChart, { data, margin: { top: 5, right: 10, left: v.type === 'choice' ? 20 : -20, bottom: 0 } },
           h(R.CartesianGrid, { strokeDasharray: '3 3', stroke: 'rgba(128,128,128,.2)' }),
           h(R.XAxis, { dataKey: 'date', tick: axis, stroke: '#9ca3af' }), h(R.YAxis, { tick: axis, stroke: '#9ca3af', ...yAxisFor(v) }),
-          h(R.Tooltip, { formatter: x => v.type === 'yesno' ? (x >= 0.5 ? 'Yes' : 'No') : v.type === 'choice' ? (Number.isInteger(x) ? v.options[x] : x) : x }), ...pair('v_' + v.id, '#2563eb'))))));
+          v.type === 'time' && h(R.ReferenceLine, { y: target, stroke: 'var(--c3)', strokeDasharray: '2 4', label: { value: 'target ' + (settings.targetBedtime || '19:30'), position: 'insideTopRight', fill: '#9ca3af', fontSize: 11 } }),
+          h(R.Tooltip, { content: h(Quiet, { fmt: x => v.type === 'yesno' ? (x >= 0.5 ? 'Yes' : 'No') : v.type === 'choice' ? (v.options[Math.round(x)] || Math.round(x * 10) / 10) : Math.round(x * 10) / 10 }), cursor: false, isAnimationActive: false }), ...pair('v_' + v.id, 'var(--c1)'))))));
 }
 
 // ── Settings ────────────────────────────────────────────────────────────────
@@ -10191,7 +10204,8 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
         h('button', { className: 'btn', onClick: onReset }, 'Reload sample data'),
         h('button', { className: 'btn danger', onClick: onErase }, 'Erase all data'))),
     h(SharedStorageCard, { shared, password, toast }),
-    h(Card, { title: 'Student' }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240))),
+    h(Card, { title: 'Student' }, h('div', { className: 'row', style: { gap: 16, alignItems: 'flex-end' } }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240)),
+      h('label', { className: 'field' }, 'Target bedtime (charts show minutes early or late against it)', h('input', { type: 'time', value: settings.targetBedtime || '19:30', onChange: e => Security.isTime(e.target.value) && upd({ targetBedtime: e.target.value }) })))),
     h(Card, { title: 'Note scoring engines', right: h(Badge, { kind: 'ok' }, notes.length + ' notes scored · no key needed') },
       h('p', { className: 'muted', style: { marginTop: 0 } }, 'Scoring is automatic: every note is scored the moment it is typed or loaded by each engine that is on, then reconciled (weights in brackets). The three local engines run offline in this file and need no key or internet. One online model can be added on top; only one can be selected at a time.'),
       h('div', { className: 'row' }, ENGINES.filter(e => e.local).map(e => h('label', { key: e.id, className: 'row', style: { marginRight: 12 } },
