@@ -447,7 +447,12 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
   const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [name, setName] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false);
   const st = shared.state;
   const [err, setErr] = useState(null);   // inline, persistent error under the step it belongs to (sign-in, join, create)
-  const friendly = m => /invalid login credentials/i.test(m) ? 'Email or account password is wrong.' : m;
+  // Supabase's built-in email sender allows 2 emails per hour per project, so the second sign-up (with "Confirm email" on) is refused
+  const friendly = m => /invalid login credentials/i.test(m) ? 'Email or account password is wrong.'
+    : /email rate limit/i.test(m) ? 'The hosting company sends at most 2 sign-up emails per hour. Ask the owner of the log to add you (Supabase → Authentication → Users → Add user, with "Auto Confirm User" on), then use Sign in here; or try again in an hour.'
+    : /rate limit/i.test(m) ? 'Too many attempts; wait a few minutes and try again.'
+    : /already registered|already exists/i.test(m) ? 'This email already has an account: use Sign in.'
+    : m;
   const go = async (fn, okMsg, where) => { setBusy(true); setErr(null); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); return true; } catch (e) { if (where) setErr({ where, msg: friendly(e.message) }); else toast(e.message); return false; } finally { setBusy(false); } };
   const errLine = where => err && err.where === where && h('p', { role: 'alert', style: { color: 'var(--bad)', margin: '6px 0 0' } }, (where === 'join' ? 'Could not join: ' : where === 'create' ? 'Could not create: ' : 'Could not sign in: ') + err.msg);
   const body = () => {
