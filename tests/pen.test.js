@@ -52,7 +52,7 @@ const log = (k, v) => { out.push([k, v]); console.log(k + ':', typeof v === 'str
   log('type-confused storage loads', await p.evaluate(() => !!document.querySelector('#b-ufli') || document.body.innerText.slice(0, 80)));
   // 4. exports never carry keys; CSP blocks outbound
   await clickText(p, '.tabs button', 'Settings'); await sleep(300);
-  await p.evaluate(() => [...document.querySelectorAll('input[type=radio][name=online]')][1].click()); await sleep(200); await setVal(p, 'input[placeholder^="Claude"]', 'sk-ant-secret'); await sleep(1200);
+  await p.evaluate(() => [...document.querySelectorAll('input[type=radio][name=online]')][1].click()); await sleep(200); await setVal(p, 'input[aria-label^="Claude"]', 'sk-ant-secret'); await sleep(1200);
   const exp = await p.evaluate(async () => { const d = JSON.parse(localStorage.getItem('behavior_log_v1')); const s = JSON.parse(atob(d.data)).settings; const out = await Storage.pack({ entries: {}, settings: (({ apiKey, geminiKey, ...r }) => r)(s) }, null, true); return JSON.stringify(out); });
   log('export contains secret', exp.includes('sk-ant'));
   log('fetch to random host allowed by CSP', await p.evaluate(() => fetch('https://evil.example/x').then(() => true).catch(e => e.message.slice(0, 60))));

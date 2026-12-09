@@ -54,7 +54,7 @@ const Crypto = {
       const key = await this.keyFor(password, obj.salt, obj.iterations || this.ITERATIONS);
       const plain = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: this.base64ToArray(obj.iv) }, key, this.base64ToArray(obj.data));
       return new TextDecoder().decode(plain);
-    } catch (e) { this.forget(); throw new Error('Decryption failed - wrong password or corrupted data'); }
+    } catch (e) { throw new Error('Decryption failed - wrong password or corrupted data'); }   // the cache stays: one bad blob must not force a 600k-iteration re-derivation for every other row
   },
 
   arrayToBase64(arr) {

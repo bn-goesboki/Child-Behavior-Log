@@ -58,13 +58,13 @@ const Security = {
   validateSettings(s) {
     const out = structuredCloneSafe(defaultSettings());
     if (!s || typeof s !== 'object') return out;
-    out.childName = this.sanitizeText(s.childName || '', LIMITS.label) || out.childName;
+    out.childName = this.sanitizeText(s.childName || '', LIMITS.label).replace(/\s+/g, ' ').trim() || out.childName;
     if (this.isTime(s.targetBedtime)) out.targetBedtime = s.targetBedtime;
     if (this.isIso(s._u)) out._u = s._u;
     const cleanBlocks = (list, kinds, fallback) => {
       const seen = [];
       return list.slice(0, LIMITS.listMax).filter(b => b && this.isId(b.id) && !seen.includes(b.id) && seen.push(b.id))
-        .map(b => ({ id: b.id, label: this.sanitizeText(b.label, LIMITS.label) || b.id, kind: kinds.includes(b.kind) ? b.kind : fallback, active: b.active !== false, builtin: !!b.builtin }));
+        .map(b => ({ id: b.id, label: this.sanitizeText(b.label, LIMITS.label).replace(/\s+/g, ' ').trim() || b.id, kind: kinds.includes(b.kind) ? b.kind : fallback, active: b.active !== false, builtin: !!b.builtin }));
     };
     if (Array.isArray(s.blocks)) out.blocks = cleanBlocks(s.blocks, ['lesson', 'routine', 'materials'], 'routine');
     if (Array.isArray(s.homeBlocks)) out.homeBlocks = cleanBlocks(s.homeBlocks, ['home', 'hometrans'], 'home');
@@ -89,7 +89,8 @@ const Security = {
       for (const e of ENGINES.filter(e => e.local)) out.engines[e.id] = s.engines[e.id] !== false;
     }
     out.onlineEngine = ONLINE[s.onlineEngine] ? s.onlineEngine : (s.engines && s.engines.claude === true ? 'claude' : 'none');
-    out.onlineVerified = s.onlineVerified === true;   // meaningless without the key, which never comes from a file
+    out.onlineVerified = s.onlineVerified === true;
+    out.onlineAck = s.onlineAck === true;   // device-local acknowledgement that notes go to the chosen company   // meaningless without the key, which never comes from a file
     for (const [id, o] of Object.entries(ONLINE)) out[o.modelField] = o.models.some(m => m.id === s[o.modelField]) ? s[o.modelField] : out[o.modelField];
     // API keys are deliberately NOT accepted from imports
     return out;
@@ -137,8 +138,9 @@ const Security = {
       if (e.vars && typeof e.vars === 'object') {
         for (const [vid, val] of Object.entries(e.vars)) {
           if (!this.isId(vid)) continue;
-          if (varDefs[vid]) { const v = this.cleanVarValue(varDefs[vid], val); if (v !== null) c.vars[vid] = v; }
-          else if (typeof val === 'number' && Number.isFinite(val)) c.vars[vid] = val;          // variable no longer defined: keep the data
+          const cleaned = varDefs[vid] ? this.cleanVarValue(varDefs[vid], val) : null;
+          if (cleaned !== null) c.vars[vid] = cleaned;
+          else if (typeof val === 'number' && Number.isFinite(val)) c.vars[vid] = val;          // variable undefined, or its type changed in Settings: keep the data
           else if (typeof val === 'boolean') c.vars[vid] = val;
           else if (typeof val === 'string' && val.length <= 40) c.vars[vid] = this.sanitizeText(val, 40);
         }

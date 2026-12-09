@@ -40,7 +40,7 @@ const clickText = (p, sel, text) => p.evaluate((sel, text) => { const b = [...do
   await tab('Settings'); await p.screenshot({ path: '/tmp/shots/v2-7-settings.png', fullPage: true });
   console.log('test key disabled:', await p.evaluate(() => { const x = [...document.querySelectorAll('button')].find(b => b.textContent.startsWith('Test ')); return x ? x.disabled : 'no online engine selected (ok)'; })); await clickText(p, 'button', 'Re-score all notes now'); await sleep(500); console.log('rescore toast:', await p.$eval('.toast', e => e.innerText).catch(() => 'none'));
   // password
-  await clickText(p, 'button', 'Set password'); await sleep(300); const pw = await p.$$('.modal input[type=password]'); await pw[0].type('correct horse'); await pw[1].type('correct horse'); await p.click('.modal button[type=submit]'); await sleep(2500);
+  await clickText(p, 'button', 'Set data password'); await sleep(300); const pw = await p.$$('.modal input[type=password]'); await pw[0].type('correct horse'); await pw[1].type('correct horse'); await p.click('.modal button[type=submit]'); await sleep(2500);
   const t0 = Date.now(); await p.type('.card input[type=text], .card input:not([type])', 'X'); await sleep(2500); const saved = await p.$eval('.status', e => e.innerText); console.log('second save (cached key):', saved);
   const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('behavior_log_v1')));
   console.log('encrypted:', stored.encrypted, 'leak?', JSON.stringify(stored).includes('Meltdown'));

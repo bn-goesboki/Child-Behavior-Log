@@ -20,12 +20,12 @@ let calls = 0; const times = [], sizes = [];
   const bar = () => p.$eval('.statusbar', e => e.innerText.replace(/\n/g, ' | ')).catch(() => 'no bar');
   // sample data: key verified but no calls should happen
   await clickText(p, '.tabs button', 'Settings'); await sleep(300);
-  await p.evaluate(() => [...document.querySelectorAll('input[type=radio][name=online]')][2].click()); await sleep(200); await p.type('input[placeholder^="Gemini"]', 'AIza-good'); await sleep(300);
+  await p.evaluate(() => [...document.querySelectorAll('input[type=radio][name=online]')][2].click()); await sleep(200); await p.type('input[aria-label^="Gemini"]', 'AIza-good'); await sleep(300);
   await clickText(p, 'button', 'Test Gemini key'); await sleep(1500); console.log('after test, calls:', calls, '(1 expected: sample data is not scored)');
   await clickText(p, '.tabs button', 'School'); await sleep(2000); console.log('bar on sample:', await bar(), '| calls:', calls);
   // own data: three notes → paced calls with a 429 in the middle
   await clickText(p, '.tabs button', 'Settings'); await clickText(p, 'button', 'Erase all data'); await sleep(600);
-  await p.evaluate(() => [...document.querySelectorAll('input[type=radio][name=online]')][2].click()); await sleep(200); await p.type('input[placeholder^="Gemini"]', 'AIza-good'); await sleep(200); await clickText(p, 'button', 'Test Gemini key'); await sleep(1200);
+  await p.evaluate(() => [...document.querySelectorAll('input[type=radio][name=online]')][2].click()); await sleep(200); await p.type('input[aria-label^="Gemini"]', 'AIza-good'); await sleep(200); await clickText(p, 'button', 'Test Gemini key'); await sleep(1200);
   await clickText(p, '.tabs button', 'School'); await setDate(p, '2026-12-08'); await sleep(300);
   await p.type('#b-ufli', 'Meltdown, 3 prompts'); await p.type('#b-recess', 'Pushed a friend'); await p.type('#b-lunch', 'Fine'); await sleep(500);
   const seen = new Set(); for (let i = 0; i < 24; i++) { await sleep(1000); const t = await bar(); const key = t.split(' | ').slice(0, 2).join(' | '); if (!seen.has(key)) { seen.add(key); console.log('t+' + (i + 1) + 's:', key); } }

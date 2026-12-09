@@ -3,6 +3,7 @@ const puppeteer = require('puppeteer-core'); const fs = require('fs'); const cry
 const M = '/tmp/pt/node_modules/';
 const MAP = { 'react@18.3.1/umd/react.production.min.js': M+'react/umd/react.production.min.js', 'react-dom@18.3.1/umd/react-dom.production.min.js': M+'react-dom/umd/react-dom.production.min.js', 'prop-types@15.8.1/prop-types.min.js': M+'prop-types/prop-types.min.js', 'recharts@2.12.7/umd/Recharts.js': M+'recharts/umd/Recharts.js' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const expect = (name, cond) => { if (!cond) throw new Error('EXPECT failed: ' + name); console.log('  ok:', name); };
 const clickText = (p, sel, text) => p.evaluate((sel, text) => { const b = [...document.querySelectorAll(sel)].find(x => x.textContent.trim().startsWith(text)); if (!b) throw new Error('no ' + text); b.click(); }, sel, text);
 const setDate = (p, ds) => p.evaluate(ds => { const i = document.querySelector('input[type=date]'); const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(i, ds); i.dispatchEvent(new Event('input', { bubbles: true })); }, ds);
 const setVal = (p, sel, v) => p.evaluate((sel, v) => { const i = document.querySelector(sel); const s = Object.getOwnPropertyDescriptor(i.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set; s.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); }, sel, v);
@@ -39,12 +40,14 @@ function mock(r) {
     const store = path.endsWith('days') ? DB.days : DB.settings;
     if (r.method() === 'GET') {
       if (!isMember(vq)) return json(r, 200, []);   // RLS: invisible, not an error
-      const gt = (u.searchParams.get('updated_at') || '').replace('gt.', '');
-      let rows = Object.values(store).filter(x => x.vault_id === vq && (!gt || Date.parse(x.updated_at) > Date.parse(decodeURIComponent(gt))));
-      rows.sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at));
-      return json(r, 200, rows.map(x => ({ ...x, updated_at: new Date(x.updated_at).toISOString().replace('Z', '+00:00') })));
+      const gt = (u.searchParams.get('server_at') || '').replace('gt.', '');
+      if (u.searchParams.get('updated_at')) return json(r, 400, { message: 'mock: cursor must use server_at' });
+      let rows = Object.values(store).filter(x => x.vault_id === vq && (!gt || Date.parse(x.server_at) > Date.parse(decodeURIComponent(gt))));
+      rows.sort((a, b) => Date.parse(a.server_at) - Date.parse(b.server_at));
+      return json(r, 200, rows.map(x => ({ ...x, updated_at: new Date(x.updated_at).toISOString().replace('Z', '+00:00'), server_at: new Date(x.server_at).toISOString().replace('Z', '+00:00') })));
     }
-    for (const row of body) { if (!isMember(row.vault_id) || row.updated_by !== me) return json(r, 401, { message: 'new row violates row-level security policy' }); store[row.vault_id + '|' + (row.ds || 's')] = row; }
+    // stamp_row trigger (schema-v4): server_at = now, updated_at clamped to now+5min
+    for (const row of body) { if (!isMember(row.vault_id) || row.updated_by !== me) return json(r, 401, { message: 'new row violates row-level security policy' }); const now = Date.now(); const ua = Date.parse(row.updated_at); store[row.vault_id + '|' + (row.ds || 's')] = { ...row, updated_at: new Date(!Number.isFinite(ua) || ua > now + 300000 ? now : ua).toISOString(), server_at: new Date(now + (DB.tick = (DB.tick || 0) + 1)).toISOString() }; }
     return r.respond({ status: 201, headers: H, body: '' });
   }
   return json(r, 404, { message: 'mock: no route ' + path });
@@ -52,14 +55,14 @@ function mock(r) {
 
 async function page(browser, file) {
   const ctx = await browser.createBrowserContext(); const p = await ctx.newPage(); await p.setViewport({ width: 900, height: 1100 });
-  const errs = []; p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); p.on('pageerror', e => errs.push('PAGEERR ' + e.message)); p.errs = errs;
+  const errs = []; p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); p.on('pageerror', e => errs.push('PAGEERR ' + e.message)); p.on('response', r => { if (r.status() >= 400) errs.push('HTTP ' + r.status() + ' ' + r.request().method() + ' ' + r.url().slice(0, 120)); }); p.errs = errs;
   await p.setRequestInterception(true);
   p.on('request', r => { const u = r.url(); if (u.startsWith('https://unpkg.com/')) { const f = MAP[u.slice(18)]; return f ? r.respond({ status: 200, headers: H, contentType: 'application/javascript', body: fs.readFileSync(f) }) : r.abort(); } if (u.startsWith('https://testproj.supabase.co')) return mock(r); r.continue(); });
   p.on('dialog', d => d.accept());
   await p.goto('file://' + file); await sleep(1200); return p;
 }
 const settingsTab = async p => { await clickText(p, '.tabs button', 'Settings'); await sleep(400); };
-const setPassword = async (p, pw) => { await settingsTab(p); await clickText(p, 'button', 'Set password'); await sleep(300); const i = await p.$$('.modal input[type=password]'); await i[0].type(pw); await i[1].type(pw); await p.click('.modal button[type=submit]'); await sleep(2500); };
+const setPassword = async (p, pw) => { await settingsTab(p); await clickText(p, 'button', 'Set data password'); await sleep(300); const i = await p.$$('.modal input[type=password]'); await i[0].type(pw); await i[1].type(pw); await p.click('.modal button[type=submit]'); await sleep(2500); };
 const signUp = async (p, email) => { await setVal(p, 'input[type=email]', email); await setVal(p, 'input[placeholder="Account password"]', 'account-pass-123'); await clickText(p, 'button', 'Create account'); await sleep(1500); };
 const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].find(c => c.innerText.startsWith('Shared storage')).innerText.replace(/\n/g, ' | '));
 
@@ -72,7 +75,7 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   await setPassword(A, 'shared-secret');
   console.log('A before sign-in:', (await cardText(A)).slice(0, 160));
   await signUp(A, 'teacher@example.com');
-  await setVal(A, 'input[placeholder^="Name for a new"]', 'Rhea test'); await clickText(A, 'button', 'Create'); await sleep(1500);
+  await setVal(A, 'input[placeholder^="Name for the new"]', 'Rhea test'); await clickText(A, 'button', 'Create'); await sleep(1500);
   const txt = await cardText(A); const code = (txt.match(/Join code \| ([a-f0-9]{12})/) || [])[1]; console.log('A vault created, code:', code, '| badge:', await A.$$eval('header .badge', b => b.map(x => x.innerText).join(',')));
   await clickText(A, '.tabs button', 'School'); await setDate(A, '2026-12-08'); await sleep(300);
   await A.type('#b-ufli', 'Great start, no prompts'); await sleep(4500);   // 3 s debounce + push
@@ -82,7 +85,7 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   const B = await page(b, FILE);
   await setPassword(B, 'shared-secret');
   await signUp(B, 'parent@example.com');
-  await setVal(B, 'input[placeholder^="Join code"]', code); await clickText(B, 'button', 'Join'); await sleep(3000);
+  await setVal(B, 'input[aria-label="Join code"]', code); await clickText(B, 'button', 'Join'); await sleep(3000);
   console.log('B card:', (await cardText(B)).slice(0, 200));
   await clickText(B, '.tabs button', 'School'); await setDate(B, '2026-12-08'); await sleep(300);
   console.log('B sees A note:', await B.$eval('#b-ufli', e => e.value), '| B sample banner gone:', !(await B.$('main .banner')), '| B day count:', await B.evaluate(() => Object.keys(JSON.parse(atob(JSON.parse(localStorage.getItem('behavior_log_v1')).data || '') || '{}').entries || {}).length).catch(() => 'enc'));
@@ -100,6 +103,13 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   const C = await page(b, FILE);
   await setPassword(C, 'wrong-secret'); await setVal(C, 'input[type=email]', 'parent@example.com'); await setVal(C, 'input[placeholder="Account password"]', 'account-pass-123'); await clickText(C, 'button', 'Sign in'); await sleep(3000);
   console.log('C wrong password:', (await cardText(C)).match(/Last sync \| [^|]*/)[0]);
+  expect('wrong data password is reported', (await cardText(C)).includes('is not this shared log'));
+  // Bob's bug (v0.7.5): a device with the wrong data password pushed its days on the SECOND sync, which made those days unreadable for everyone else
+  await clickText(C, '.tabs button', 'Home'); await setDate(C, '2026-11-30'); await C.type('#home', 'Typed with the wrong password'); await sleep(9000);
+  await C.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(4000); await C.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(4000);
+  expect('wrong-password device uploaded nothing', !Object.values(DB.days).some(x => x.ds === '2026-11-30'));
+  await clickText(A, '.tabs button', 'School'); await A.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2500);
+  expect('A still reads every shared day', !(await A.$eval('.statusbar', e => e.innerText)).includes('need attention'));
   // ── reload A: session resumes from refresh token, data still there, no re-pull of everything
   const before = DB.log.length; await A.reload(); await sleep(1500); const pw = await A.$('.modal input'); await pw.type('shared-secret'); await A.click('.modal button[type=submit]'); await sleep(4000);
   console.log('A after reload badges:', await A.$$eval('header .badge', b => b.map(x => x.innerText).join(',')), '| requests on reload:', DB.log.slice(before).map(l => l.split(' ').slice(0, 2).join(' ')).join('; '));
@@ -122,21 +132,25 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   await A.evaluate(() => { Sync.adapter.session.expires_at = 0; });
   for (const k of Object.keys(DB.tokens)) if (k.startsWith('r:') && DB.tokens[k] === DB.users['teacher@example.com'].id) delete DB.tokens[k];
   await clickText(A, '.tabs button', 'School'); await A.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(1500);
+  expect('expired session shows a Sign in button in the status bar', (await A.$eval('.statusbar', e => e.innerText)).includes('Sign in'));
   console.log('A status bar after expiry:', await A.$eval('.statusbar', e => e.innerText.replace(/\n/g, ' | ')).catch(() => 'no bar'));
   const aDate = await A.$eval('input[type=date]', e => e.value); await A.type('#b-lunch', 'Written while signed out'); await sleep(9000);   // auto-save; sync attempt fails quietly
-  await clickText(A, '.statusbar button', 'Sign in'); await sleep(600);
-  console.log('A sign-in form shown:', await A.evaluate(() => !!document.querySelector('input[type=email]') && document.activeElement.type === 'email'), '| expired note:', (await cardText(A)).includes('sign-in expired'));
+  await clickText(A, '.statusbar button', 'Not signed in · Sign in'); await sleep(600);
+  console.log('A sign-in form shown:', await A.evaluate(() => !!document.querySelector('input[type=email]') && document.activeElement.type === 'email'), '| expired note:', (await cardText(A)).includes('sign-in has expired'));
   await A.type('input[type=email]', 'teacher@example.com'); await A.type('input[placeholder="Account password"]', 'account-pass-123'); await clickText(A, 'button', 'Sign in'); await sleep(2500);
-  console.log('A back in:', (await cardText(A)).match(/Signed in as [^|]*/)[0], '| server has signed-out note:', Object.values(DB.days).length);
+  console.log('A back in:', (await cardText(A)).slice(0, 700), '| server has signed-out note:', Object.values(DB.days).length);
   await B.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2500); await clickText(B, '.tabs button', 'School'); await setDate(B, aDate); await sleep(300);
   console.log('B sees note written while A was signed out:', await B.$eval('#b-lunch', e => e.value));
+  expect('note written while signed out uploads after signing in', (await B.$eval('#b-lunch', e => e.value)) === 'Written while signed out');
   // A day saved under another password: shows the date, offers overwrite from this device, B gets the readable copy back
-  const badRow = Object.values(DB.days).find(x => x.ds === '2026-12-08'); const goodBlob = badRow.blob; badRow.blob = { ...goodBlob, data: 'AAAA' + String(goodBlob.data).slice(4) }; badRow.updated_at = new Date().toISOString();
+  const badRow = Object.values(DB.days).find(x => x.ds === '2026-12-08'); const goodBlob = badRow.blob; badRow.blob = { ...goodBlob, data: 'AAAA' + String(goodBlob.data).slice(4) }; badRow.updated_at = new Date().toISOString(); badRow.server_at = new Date(Date.now() + 50).toISOString();
   await clickText(A, '.tabs button', 'School'); await A.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2000);
-  console.log('A status bar unreadable:', (await A.$eval('.statusbar', e => e.innerText)).includes('unreadable'));
+  console.log('A status bar unreadable:', (await A.$eval('.statusbar', e => e.innerText)).includes('need attention'));
   await settingsTab(A); console.log('A notice:', ((await cardText(A)).match(/Could not be read[^|]*/) || ['none'])[0]);
+  expect('unreadable day is named in Settings', /Could not be read[^|]*Dec\s*8/.test(await cardText(A)));
   await clickText(A, 'button', 'Overwrite from this device'); await sleep(6000);
   console.log('server row readable again:', Object.values(DB.days).find(x => x.ds === '2026-12-08').blob.data !== 'AAAA' + String(goodBlob.data).slice(4), '| notice gone:', !(await cardText(A)).includes('Could not be read'));
+  expect('overwrite from this device clears the notice', !(await cardText(A)).includes('Could not be read'));
   // Owner wipes the shared log: editor B has no button; A needs the code; server rows go; A keeps or clears local copy
   await settingsTab(B); console.log('B (editor) sees delete button?', await B.evaluate(() => [...document.querySelectorAll('button')].some(b => b.textContent.startsWith('Delete shared log'))));
   await settingsTab(A); const daysBefore = Object.keys(DB.days).length;
@@ -147,7 +161,7 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   await A.click('.modal .btn.danger'); await sleep(1500);
   console.log('server days before/after wipe:', daysBefore, '/', Object.keys(DB.days).length, '| settings rows:', Object.keys(DB.settings).length, '| toast:', await A.$eval('.toast', e => e.innerText).catch(() => 'none'));
   console.log('A local copy erased too (dialog auto-accepted), sample banner back:', await A.evaluate(() => !!document.querySelector('.banner')));
-  await settingsTab(A); console.log('A after erase, no password: callout shown:', (await cardText(A)).includes('sign-in fields are hidden'), '| button:', await A.evaluate(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Enter the data password')));
+  await settingsTab(A); console.log('A after erase, no password: card:', (await cardText(A)).slice(0, 500));
   console.log('errors A/B/C:', A.errs, B.errs, C.errs);
   await b.close();
 })().catch(e => { console.log('FAIL', e); process.exit(1); });

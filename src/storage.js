@@ -30,7 +30,8 @@ const Storage = {
 
   async save(entries, settings, password) {
     const cur = localStorage.getItem(this.KEY);
-    if (cur) { try { localStorage.setItem(this.BACKUP_KEY, cur); } catch (e) { /* non-fatal */ } }
+    // The backup is a copy of the last GOOD store: never copy garbage over it, and never keep a plaintext backup once a data password is on
+    if (cur) { try { const o = JSON.parse(cur); if (o && o.app === APP_NAME) { if (password && o.encrypted !== true) localStorage.removeItem(this.BACKUP_KEY); else localStorage.setItem(this.BACKUP_KEY, cur); } } catch (e) { /* unreadable: leave the backup alone */ } }
     const packed = await this.pack({ entries, settings }, password, true);
     if (packed.encrypted) this._salt = packed.salt;
     localStorage.setItem(this.KEY, JSON.stringify(packed));
@@ -52,7 +53,7 @@ const Storage = {
 
   // Export: same format as storage; encrypted when a password is set. API key never leaves the device.
   async exportFile(entries, settings, password) {
-    const { apiKey, geminiKey, onlineVerified, ...shareable } = settings;
+    const { apiKey, geminiKey, onlineVerified, onlineAck, ...shareable } = settings;   // device-local: keys, the key-tested flag and the one-time acknowledgement
     const out = await this.pack({ entries, settings: shareable }, password, true);
     out.exportDate = new Date().toISOString();
     const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });

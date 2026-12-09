@@ -15,7 +15,7 @@ const isSchoolDay = (entry, ds) => (entry && typeof entry.school === 'boolean') 
 const bandOf = s => BANDS.find(b => s <= b.max) || BANDS[BANDS.length - 1];
 const pct = (a, b) => b ? Math.round(100 * a / b) : null;
 // "HH:MM" → minutes after 18:00 (so 20:30 = 150, 01:00 = 420); later bedtime = larger number
-const bedtimeMinutes = t => { if (!t) return null; const [h, m] = t.split(':').map(Number); let x = h * 60 + m - 18 * 60; if (x < -6 * 60) x += 24 * 60; return x; };
+const bedtimeMinutes = t => { if (typeof t !== 'string' || !/^\d{1,2}:\d{2}$/.test(t)) return null; const [h, m] = t.split(':').map(Number); let x = h * 60 + m - 18 * 60; if (x < -6 * 60) x += 24 * 60; return x; };
 const severityOf = v => SEVERITY[v] || SEVERITY[0];
 const goalLabel = id => (IEP_GOALS.find(g => g.id === id) || {}).label || id;
 // Centered rolling mean over ±k days of a {ds, value} series (nulls skipped); window is by calendar day

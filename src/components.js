@@ -36,26 +36,45 @@ function VarInput({ def, value, onChange, ds }) {
   }
   if (def.type === 'time') return h('label', { className: 'field', htmlFor: id }, label, h('input', { id, type: 'time', value: value ?? '', onChange: e => onChange(e.target.value || null) }));
   return h('label', { className: 'field', htmlFor: id }, label,
-    h('input', { id, key: ds + def.id, type: 'number', inputMode: 'decimal', min: def.min, max: def.max, step: 'any', defaultValue: value ?? '', onBlur: e => onChange(e.target.value) }));
+    h('input', { id, key: ds + def.id, type: 'number', inputMode: 'decimal', min: def.min, max: def.max, step: 'any', defaultValue: value ?? '', onBlur: e => { const v = e.target.value; if (String(value ?? '') === v) return; onChange(v); } }));   // an untouched blur is not an edit
 }
 
+
+// Download the browser's stored copy as a file. A plaintext store has its API keys removed first; an encrypted one is saved as is.
+function downloadStored() {
+  let raw = localStorage.getItem(Storage.KEY); if (!raw) return;
+  try { const o = JSON.parse(raw); if (o && o.encrypted !== true && typeof o.data === 'string') { const d = JSON.parse(Storage._b64dec(o.data)); if (d && d.settings) { delete d.settings.apiKey; delete d.settings.geminiKey; o.data = Storage._b64enc(JSON.stringify(d)); raw = JSON.stringify(o); } } } catch { /* keep as stored */ }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' })); a.download = 'behavior-log-recovery-' + todayStr() + '.json'; a.click();
+}
+
+// Dialog behaviour every modal shares: focus moves into it on open, Escape cancels, focus returns to the opener on close.
+function useDialog(onCancel) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const opener = document.activeElement;
+    const first = ref.current && ref.current.querySelector('input:not([disabled]), select, textarea, button:not([disabled])');
+    if (first) first.focus();
+    const key = e => { if (e.key === 'Escape' && onCancel) { e.stopPropagation(); onCancel(); } };
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('keydown', key); if (opener && opener.focus) opener.focus(); };
+  }, []);
+  return ref;
+}
+let _dialogSeq = 0;
+const dialogId = () => 'dlg' + (++_dialogSeq);
 
 // ── Error boundary: a render crash shows a message and a way to get the data out, never a blank page
 class ErrorBoundary extends React.Component {
   constructor(p) { super(p); this.state = { err: null }; }
   static getDerivedStateFromError(err) { return { err }; }
   componentDidCatch(err) { try { console.error(err); } catch {} }
-  download() {
-    const raw = localStorage.getItem(Storage.KEY); if (!raw) return;
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' })); a.download = 'behavior-log-recovery-' + todayStr() + '.json'; a.click();
-  }
   render() {
     if (!this.state.err) return this.props.children;
     return h('main', null, h('div', { className: 'card' }, h('h2', null, 'Something went wrong'),
       h('p', null, 'The page hit an error it could not recover from. Your data is still saved in this browser.'),
       h('p', { className: 'muted' }, String(this.state.err && this.state.err.message || this.state.err).slice(0, 300)),
       h('div', { className: 'row' }, h('button', { className: 'btn primary', onClick: () => location.reload() }, 'Reload'),
-        h('button', { className: 'btn', onClick: () => this.download() }, 'Download saved data (as stored)'))));
+        h('button', { className: 'btn', onClick: () => downloadStored() }, 'Download saved data (as stored)'))));
   }
 }
 
@@ -64,7 +83,7 @@ function HistoryLine({ e }) {
   const hist = Array.isArray(e.hist) ? e.hist : [];
   if (!hist.length) return null;
   return h('details', { className: 'card', style: { fontSize: 13 } }, h('summary', null, 'History · ' + hist.length + ' edit' + (hist.length > 1 ? 's' : '') + ', last by ' + hist[hist.length - 1].by),
-    h('table', null, h('tbody', null, hist.slice().reverse().map((x, i) => h('tr', { key: i }, h('td', { style: { whiteSpace: 'nowrap' } }, new Date(x.at).toLocaleString()), h('td', null, x.by), h('td', { className: 'muted' }, x.f.join(', ')))))));
+    h('table', null, h('tbody', null, hist.slice().reverse().map((x, i) => h('tr', { key: x.at + '|' + i }, h('td', { style: { whiteSpace: 'nowrap' } }, new Date(x.at).toLocaleString()), h('td', null, x.by), h('td', { className: 'muted' }, x.f.join(', ')))))));
 }
 
 // ── Printable one-page summary: school and home side by side, problem / no problem per block, this week's heat map
@@ -73,35 +92,40 @@ function PrintSummary({ settings, notes, review, preview, onClose }) {
   const heat = useMemo(() => weekHeat(notes, settings), [notes, settings]);
   const Side = ({ title, data, color, rows }) => h('div', { className: 'ps-side' },
     h('h2', null, title),
-    h('div', { className: 'ps-bars', 'aria-label': 'Weekly problem rate, last 8 weeks' }, data.weekly.map((w, i) => h('div', { key: i, className: 'ps-bar', title: fmtDate(w.from) + ' – ' + fmtDate(w.to) + ': ' + (w.pct === null ? 'no notes' : w.pct + '% of notes had a problem (' + w.n + ')') },
+    h('div', { className: 'ps-bars', 'aria-label': 'Weekly problem rate, last 8 weeks' }, data.weekly.map((w, i) => h('div', { key: i, className: 'ps-bar', role: 'img', 'aria-label': 'Week of ' + fmtDate(w.from) + ': ' + (w.pct === null ? 'no notes' : w.pct + '% of notes had a problem'), title: fmtDate(w.from) + ' – ' + fmtDate(w.to) + ': ' + (w.pct === null ? 'no notes' : w.pct + '% of notes had a problem (' + w.n + ')') },
       h('div', { className: 'ps-fill', style: { height: (w.pct === null ? 0 : Math.max(2, w.pct)) + '%', background: color } }), h('span', null, w.pct === null ? '–' : w.pct)))),
     h('div', { className: 'muted', style: { fontSize: 11, marginBottom: 4 } }, 'Bars: share of notes with a problem, each of the last 8 weeks (oldest left).'),
     h('table', null, h('thead', null, h('tr', null, h('th', null, 'Block'), h('th', null, 'Total notes'), h('th', null, 'Problems'), heat.days.map(ds => h('th', { key: ds, className: 'ps-day' }, fmtDate(ds, { weekday: 'short' }).slice(0, 2))), h('th', null, 'vs last week'))),
       h('tbody', null, data.blocks.map((b, i) => { const hr = rows[i] || { cells: [], change: null }; return h('tr', { key: b.id },
         h('td', null, b.label), h('td', null, b.noted || '–'), h('td', null, b.noted ? b.problems : '–'),
-        hr.cells.map((c, j) => h('td', { key: j, className: 'ps-cell ' + c, title: fmtDate(heat.days[j]) + ': ' + c })),
+        hr.cells.map((c, j) => h('td', { key: j, className: 'ps-cell ' + c, title: fmtDate(heat.days[j]) + ': ' + c }, c === 'problem' ? '✕' : c === 'good' ? '✓' : '')),
         h('td', { className: 'ps-change ' + (hr.change === null ? '' : hr.change > 0 ? 'better' : hr.change < 0 ? 'worse' : 'same') }, hr.change === null ? '–' : hr.change > 0 ? '▲ better' : hr.change < 0 ? '▼ worse' : 'same')); }))));
   return h('section', { className: 'print-only' + (preview ? ' preview' : '') },
     preview && h('div', { className: 'row no-print', style: { marginBottom: 8 } }, h('button', { className: 'btn primary', onClick: () => window.print() }, 'Print'), h('button', { className: 'btn', onClick: onClose }, 'Close preview')),
     h('h1', null, settings.childName + ' · behavior summary'),
-    h('p', null, fmtDate(sum.start) + ' to ' + fmtDate(sum.end) + ' (last 4 weeks), printed ' + new Date().toLocaleDateString() + '. Each note is read as "problem" or "no problem" for that block of the day. Day cells show this week (' + fmtDate(heat.days[0]) + ' – ' + fmtDate(heat.days[6]) + '): red = problem, green = no problem, blank = no note. "vs last week" compares this week\'s problem share with last week\'s. ' + review.length + ' note(s) still await a decision.'),
+    h('p', null, fmtDate(sum.start) + ' to ' + fmtDate(sum.end) + ' (last 4 weeks), printed ' + new Date().toLocaleDateString() + '. Each note is read as "problem" or "no problem" for that block of the day. Day cells show this week (' + fmtDate(heat.days[0]) + ' – ' + fmtDate(heat.days[6]) + '): ✓ green = no problem, ✕ red = problem, blank = no note. "vs last week" compares this week\'s problem share with last week\'s. ' + review.length + ' note(s) still await a decision.'),
     h('div', { className: 'ps-cols' }, h(Side, { title: 'School', data: sum.school, color: '#2563eb', rows: heat.school }), h(Side, { title: 'Home', data: sum.home, color: '#059669', rows: heat.home })),
     h('p', { className: 'muted', style: { fontSize: 11 } }, 'Correlations between daily variables and behavior are on the Insights tab (top links first).'));
 }
 
 // ── Status bar: always visible on School and Home, no toast to miss
 function StatusBar({ status }) {
-  const { engine, shared, password, saveState, onSignIn } = status;
-  const eng = engine.state === 'ok' ? ['ok', 'Online engine OK'] : engine.state === 'limited' ? ['warn', 'Online engine rate limited'] : engine.state === 'error' ? ['bad', 'Online engine failed'] : engine.state === 'untested' ? ['warn', 'Online engine untested'] : ['', 'Offline scoring'];
+  const { engine, shared, password, saveState, onSignIn, onSetPassword } = status;
+  const eng = engine.state === 'ok' ? ['ok', 'Online engine OK'] : engine.state === 'limited' ? ['warn', 'Online engine rate limited'] : engine.state === 'error' ? ['bad', 'Online engine failed'] : engine.state === 'untested' ? ['warn', 'Online engine not tested'] : ['', 'Offline scoring'];
   const nbad = Array.isArray(shared.bad) ? shared.bad.length : 0;
-  const sh = shared.status === 'ready' ? (shared.error ? ['bad', 'Shared: problem'] : nbad ? ['warn', 'Shared: ' + nbad + ' unreadable, see Settings'] : shared.last ? ['ok', 'Shared: synced ' + shared.last.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })] : ['warn', 'Shared: syncing…']) : shared.status === 'unavailable' ? ['', 'This browser only'] : ['warn', 'Shared: signed out'];
+  // The shared badge is a button whenever the person can do something about it; otherwise a plain badge
+  const sharedBadge = shared.status === 'unavailable' ? h(Badge, null, 'This browser only')
+    : shared.status === 'resuming' ? h(Badge, { kind: '' }, 'Reconnecting…')
+    : shared.status === 'ready' ? (shared.error ? h('button', { className: 'badge bad', title: shared.error, onClick: onSignIn }, 'Shared: problem · Open Settings')
+      : nbad ? h('button', { className: 'badge warn', onClick: onSignIn }, 'Shared: ' + nbad + ' day(s) need attention · Open Settings')
+      : shared.last ? h(Badge, { kind: 'ok' }, 'Shared: synced ' + shared.last.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : h(Badge, { kind: 'warn' }, 'Shared: syncing…'))
+    : h('button', { className: 'badge warn', onClick: onSignIn }, 'Not signed in · Sign in');
   return h('div', { className: 'card row statusbar', role: 'status', 'aria-label': 'Status', style: { padding: '8px 12px', gap: 8 } },
     h(Badge, { kind: eng[0], title: engine.msg || 'The three built-in engines score every note; no key needed' }, eng[1]),
     engine.msg && h('span', { className: 'muted', style: { fontSize: 12 } }, engine.msg),
-    h(Badge, { kind: sh[0], title: shared.error || '' }, sh[1]),
-    shared.expired && h('button', { className: 'btn sm primary', onClick: onSignIn }, 'Sign in'),
-    shared.expired && h('span', { className: 'muted', style: { fontSize: 12 } }, 'Your sign-in expired. Notes you add meanwhile stay on this device and upload after you sign in.'),
-    h(Badge, { kind: password ? 'ok' : 'warn' }, password ? 'Encrypted' : 'No password'),
+    sharedBadge,
+    shared.expired && h('span', { className: 'muted', style: { fontSize: 12 } }, 'Your sign-in has expired. Notes you add meanwhile stay on this device and upload after you sign in.'),
+    password ? h(Badge, { kind: 'ok' }, 'Encrypted') : h('button', { className: 'badge warn', onClick: onSetPassword }, 'No data password · Set one'),
     h('span', { className: 'muted', style: { marginLeft: 'auto', fontSize: 12 } }, saveState || 'Saved'));
 }
 
@@ -120,6 +144,8 @@ function LogView({ tab, entries, settings, date, setDate, updateEntry, scored, o
   const school = isSchoolDay(e, date), weekend = isWeekend(date);
   const blocks = settings.blocks.filter(b => b.active), homeBlocks = settings.homeBlocks.filter(b => b.active);
   const vars = settings.variables.filter(v => v.active);
+  const [filling, setFilling] = useState(false);   // weather buttons are disabled while a request runs
+  const wx = fn => { setFilling(true); fn().catch(e => toast(e instanceof TypeError ? 'No internet connection; try again later.' : e.message)).finally(() => setFilling(false)); };
   const noted = blocks.filter(b => (e.blocks[b.id] || '').trim()).length, hnoted = homeBlocks.filter(b => (e.homeBlocks[b.id] || '').trim()).length;
   const setBlock = (id, txt) => updateEntry(date, { blocks: { ...e.blocks, [id]: Security.sanitizeText(txt) } });
   const setHomeBlock = (id, txt) => updateEntry(date, { homeBlocks: { ...e.homeBlocks, [id]: Security.sanitizeText(txt) } });
@@ -157,8 +183,11 @@ function LogView({ tab, entries, settings, date, setDate, updateEntry, scored, o
           h('select', { 'aria-label': 'Activity', style: { width: '100%' }, value: a.name, onChange: ev => setAct(i, { name: ev.target.value }) }, [...new Set([a.name, ...settings.activities])].map(n => h('option', { key: n }, n))),
           h('div', { className: 'row', style: { marginTop: 6, flexWrap: 'nowrap' } },
             h('select', { 'aria-label': 'Time of day', style: { flex: 1, padding: '4px 6px', fontSize: 13 }, value: a.when || '', onChange: ev => setAct(i, { when: ev.target.value || null }) }, h('option', { value: '' }, 'Time'), TIMES_OF_DAY.map(t => h('option', { key: t }, t))),
-            h('input', { type: 'number', 'aria-label': 'Minutes', style: { width: 64, padding: '4px 6px', fontSize: 13 }, placeholder: 'min', min: 0, max: 1440, defaultValue: a.minutes ?? '', key: date + i + 'm', onBlur: ev => setAct(i, { minutes: ev.target.value }) })),
-          h('button', { className: 'btn link sm', style: { marginTop: 4 }, 'aria-label': 'Remove activity', onClick: () => updateEntry(date, { activities: e.activities.filter((_, j) => j !== i) }) }, 'Remove')),
+            h('input', { type: 'number', 'aria-label': 'Minutes for ' + a.name, style: { width: 64, padding: '4px 6px', fontSize: 13 }, placeholder: 'min', min: 0, max: 1440, value: a.minutes ?? '', onChange: ev => setAct(i, { minutes: ev.target.value }) })),
+          h('button', { className: 'btn link sm', style: { marginTop: 4 }, 'aria-label': 'Remove ' + a.name, onClick: () => {
+            // Reviews and the AI cache are keyed a:<index>; shift the ones after the removed row so decisions stay on their own note
+            const shift = obj => Object.fromEntries(Object.entries(obj || {}).flatMap(([k, v]) => { const m = /^a:(\d+)$/.exec(k); if (!m) return [[k, v]]; const j = +m[1]; return j === i ? [] : [[j > i ? 'a:' + (j - 1) : k, v]]; }));
+            updateEntry(date, { activities: e.activities.filter((_, j) => j !== i), reviews: shift(e.reviews), ai: shift(e.ai) }); } }, 'Remove')),
         h('div', null,
           h('textarea', { rows: 1, 'aria-label': 'Note for ' + a.name, placeholder: 'Blank = skipped · e.g. Good · Cried when it was time to leave', value: a.note || '', onChange: ev => setAct(i, { note: ev.target.value }) }),
           (a.note || '').trim() ? h(CodeChips, { r, onReview: () => openReview(date, 'a:' + i) }) : h('div', { className: 'codes' }, h('span', { className: 'muted' }, 'Skipped')))); }),
@@ -174,10 +203,10 @@ function LogView({ tab, entries, settings, date, setDate, updateEntry, scored, o
     tab === 'home' && h(Card, { title: 'Weather', right: 'Zip ' + WEATHER_LOC.zip },
       h('div', { className: 'row' },
         w ? h('span', null, [w.sky, w.high != null ? w.high + '°F' : null, w.rain != null ? w.rain + ' in rain' : null].filter(Boolean).join(' · ')) : h('span', { className: 'muted' }, 'No weather yet'),
-        h('button', { className: 'btn sm', style: { marginLeft: 'auto' }, onClick: () => Weather.fetchRange(date, date).then(r => { if (!r[date]) return toast('No weather for that day yet'); updateEntry(date, { weather: r[date] }); toast('Weather filled'); }).catch(e => toast(e.message)) }, 'Fill this day'),
-        h('button', { className: 'btn sm', onClick: () => {
+        h('button', { className: 'btn sm', style: { marginLeft: 'auto' }, disabled: filling, onClick: () => wx(() => Weather.fetchRange(date, date).then(r => { if (!r[date]) return toast('No weather for that day yet'); updateEntry(date, { weather: r[date] }); toast('Weather filled'); })) }, filling ? 'Filling…' : 'Fill this day'),
+        h('button', { className: 'btn sm', disabled: filling, onClick: () => {
           const days = Object.keys(entries).filter(ds => !entries[ds].weather && ds <= todayStr()).sort(); if (!days.length) return toast('Every logged day already has weather');
-          Weather.fetchRange(days[0], days[days.length - 1]).then(r => { let n = 0; for (const ds of days) if (r[ds]) { updateEntry(ds, { weather: r[ds] }); n++; } toast('Filled ' + n + ' of ' + days.length + ' days'); }).catch(e => toast(e.message)); } }, 'Fill all missing days')),
+          wx(() => Weather.fetchRange(days[0], days[days.length - 1]).then(r => { let n = 0; for (const ds of days) if (r[ds]) { updateEntry(ds, { weather: r[ds] }); n++; } toast('Filled ' + n + ' of ' + days.length + ' days'); })); } }, filling ? 'Filling…' : 'Fill all missing days')),
       h('p', { className: 'muted', style: { margin: '6px 0 0' } }, 'Open-Meteo, free, no account. Only the zip\'s coordinates are sent.')),
 
     h(HistoryLine, { e }));
@@ -192,9 +221,10 @@ function ReviewDialog({ note, onSave, onCancel }) {
     for (const g of IEP_GOALS) if (sev[g.id] !== null) r[g.id] = { severity: sev[g.id], prompts: prompts[g.id] };
     onSave(r);
   };
-  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-label': 'Review note' },
-    h('div', { className: 'card wide' },
-      h('h2', null, 'Review this note', h('span', { className: 'right' }, fmtDate(note.ds) + ' · ' + note.label)),
+  const box = useDialog(onCancel), [hid] = useState(dialogId);
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-labelledby': hid },
+    h('div', { className: 'card wide', ref: box },
+      h('h2', { id: hid }, 'Review this note', h('span', { className: 'right' }, fmtDate(note.ds) + ' · ' + note.label)),
       h('p', { style: { margin: '0 0 6px' } }, '“' + note.text + '”'),
       note.why && h('p', { className: 'muted', style: { marginTop: 0 } }, 'Why: ' + note.why + '. Engines: ' + Object.entries(note.engines).filter(([, e]) => e).map(([k, e]) => k + ' ' + fmtTone(e.score)).join(', ')),
       h('table', { className: 'stack' }, h('tbody', null, IEP_GOALS.map(g => h('tr', { key: g.id },
@@ -231,7 +261,7 @@ function IEPView({ status, review, uncat, openDay, openReview, onPreview }) {
     h(Card, { title: 'Notes to review', right: review.length + ' waiting' + (uncat ? ' · ' + uncat + ' uncategorized' : '') },
       uncat > 0 && h('p', { className: 'muted', style: { marginTop: 0 } }, uncat + ' negative note' + (uncat > 1 ? 's name' : ' names') + ' no goal area. They count toward mood but not toward any goal until a person decides.'),
       review.length === 0 ? h('p', { className: 'muted', style: { margin: 0 } }, 'Nothing waiting. Notes land here when the engines disagree, all read neutral, or a problem names no goal.') :
-      h('table', { className: 'stack' }, h('tbody', null, review.map((r, i) => h('tr', { key: i },
+      h('table', { className: 'stack' }, h('tbody', null, review.map(r => h('tr', { key: r.ds + '|' + r.key },
         h('td', null, fmtDate(r.ds)), h('td', null, r.label), h('td', { className: 'grow' }, r.text, h('div', { className: 'muted' }, r.why)),
         h('td', null, !Object.keys(r.goals).length && h(Badge, { kind: Scorer.sentiment(r.score).kind, title: 'Tone only; counted as uncategorized until decided' }, Scorer.sentiment(r.score).label)),
         h('td', { style: { whiteSpace: 'nowrap' } }, h('button', { className: 'btn sm primary', onClick: () => openReview(r.ds, r.key) }, 'Decide'), ' ', h('button', { className: 'btn sm', onClick: () => openDay(r.ds, r.where === 'home' ? 'home' : 'school') }, 'Open day'))))))));
@@ -278,8 +308,8 @@ function InsightsView({ insights, status }) {
       shown.length === 0 ? h('p', null, 'No reliable links yet. Keep logging; this list updates on its own.') :
       h('table', { className: 'ins' },
         h('thead', null, h('tr', null, h('th', null, 'Factor'), h('th', null, 'Outcome'), h('th', null, 'Strength'), h('th', { className: 'wide-only' }, 'What it means'), h('th', { className: 'wide-only' }, 'Days'))),
-        h('tbody', null, shown.flatMap(t => [h('tr', { key: t.id, className: 'click', onClick: () => setOpen(open === t.id ? null : t.id), 'aria-expanded': open === t.id },
-          h('td', null, t.pred.label, t.lag ? h('div', { className: 'muted' }, lagLabel(t.lag)) : null), h('td', null, t.out.label),
+        h('tbody', null, shown.flatMap(t => [h('tr', { key: t.id, className: 'click', onClick: () => setOpen(open === t.id ? null : t.id) },
+          h('td', null, h('button', { className: 'btn link', style: { padding: 0, textAlign: 'left' }, 'aria-expanded': open === t.id, 'aria-controls': 'ins-' + t.id, onClick: ev => { ev.stopPropagation(); setOpen(open === t.id ? null : t.id); } }, t.pred.label), t.lag ? h('div', { className: 'muted' }, lagLabel(t.lag)) : null), h('td', null, t.out.label),
           h('td', null, h('div', { className: 'row', style: { flexWrap: 'nowrap' } }, h('div', { className: 'meter' }, h('i', { style: { width: t.strength + '%', background: BAND_COLOR[t.band.key] } })), h(Badge, { kind: BAND_KIND[t.band.key] }, t.strength + ' ' + t.band.label))),
           h('td', { className: 'wide-only' }, (t.pred.binary ? t.pred.label : (t.pred.more || 'More') + ' ' + t.pred.label.toLowerCase().replace(/ \(.*\)/, '')) + ' → ' + (t.rho > 0 ? 'better ' : 'worse ') + (t.out.id === 'overall' ? 'overall' : t.out.label.toLowerCase()),
             !t.sig && h('div', { className: 'muted' }, 'Not reliable yet'),
@@ -347,17 +377,25 @@ function ChartsView({ rows, settings }) {
 }
 
 // ── Settings ────────────────────────────────────────────────────────────────
+// Gives every bare <input>/<select> in a rendered cell an accessible name ("Type for Snack"), so screen readers and axe know what the box is
+function nameControls(node, name) {
+  if (Array.isArray(node)) return node.map(n => nameControls(n, name));
+  if (!node || typeof node !== 'object' || !node.type) return node;
+  if ((node.type === 'input' || node.type === 'select') && !node.props['aria-label'] && !node.props.id) return React.cloneElement(node, { 'aria-label': name });
+  if (node.props && node.props.children) return React.cloneElement(node, {}, nameControls(node.props.children, name));
+  return node;
+}
 function ListEditor({ title, items, onChange, columns, makeNew, note, softRemove }) {
   const set = (i, patch) => onChange(items.map((x, j) => j === i ? { ...x, ...patch } : x));
   const shown = items.map((it, i) => [it, i]).filter(([it]) => !it.removed), removed = items.map((it, i) => [it, i]).filter(([it]) => it.removed);
   return h(Card, { title, right: items.filter(x => x.active).length + ' active' },
     note && h('p', { className: 'muted', style: { marginTop: 0 } }, note),
     h('table', { className: 'stack' },
-      h('thead', null, h('tr', null, columns.map(c => h('th', { key: c.label }, c.label)), h('th', null, 'Active'), h('th', null))),
-      h('tbody', null, shown.map(([it, i]) => h('tr', { key: it.id },
-        columns.map(c => h('td', { key: c.label }, c.render(it, p => set(i, p)))),
-        h('td', null, h('input', { type: 'checkbox', checked: it.active, 'aria-label': 'Active', onChange: e => set(i, { active: e.target.checked }) })),
-        h('td', null, !it.builtin && h('button', { className: 'btn sm danger', 'aria-label': 'Remove ' + it.label, onClick: () => confirm('Remove "' + it.label + '" from the list? Its saved values are kept and it can be restored.') && (softRemove ? set(i, { removed: true, active: false }) : onChange(items.filter((_, j) => j !== i))) }, 'Remove')))))),
+      h('thead', null, h('tr', null, columns.map(c => h('th', { key: c.label }, c.label)), h('th', null, 'Active'), h('th', null, h('span', { className: 'sr-only' }, 'Actions')))),
+      h('tbody', null, shown.map(([it, i]) => { const rowName = it.label || ('new row ' + (i + 1)); return h('tr', { key: it.id },
+        columns.map(c => h('td', { key: c.label }, nameControls(c.render(it, p => set(i, p)), c.label + ' for ' + rowName))),
+        h('td', null, h('label', null, h('input', { type: 'checkbox', checked: it.active, onChange: e => set(i, { active: e.target.checked }) }), h('span', { className: 'sr-only' }, 'Active: ' + rowName))),
+        h('td', null, !it.builtin && h('button', { className: 'btn sm danger', 'aria-label': 'Remove ' + it.label, onClick: () => confirm('Remove "' + it.label + '" from the list? Its saved values are kept and it can be restored.') && (softRemove ? set(i, { removed: true, active: false }) : onChange(items.filter((_, j) => j !== i))) }, 'Remove'))); }))),
     h('button', { className: 'btn', style: { marginTop: 10 }, onClick: () => onChange([...items, makeNew(items.map(x => x.id))]) }, '+ Add'),
     removed.length > 0 && h('details', null, h('summary', null, removed.length + ' removed (data kept)'),
       removed.map(([it, i]) => h('div', { key: it.id, className: 'row', style: { marginTop: 4 } }, it.label, h('button', { className: 'btn sm', onClick: () => set(i, { removed: false, active: true }) }, 'Restore')))));
@@ -370,8 +408,8 @@ function PlanEditor({ day, rows, activities, onChange }) {
     rows.map((r, i) => h('div', { key: i, className: 'row', style: { marginTop: 6 } },
       h('select', { value: r.name, 'aria-label': 'Activity', onChange: e => set(i, { name: e.target.value }) }, [...new Set([r.name, ...activities])].map(n => h('option', { key: n }, n))),
       h('select', { value: r.when || '', 'aria-label': 'Time of day', onChange: e => set(i, { when: e.target.value || null }) }, h('option', { value: '' }, 'Time of day'), TIMES_OF_DAY.map(t => h('option', { key: t }, t))),
-      h('input', { type: 'number', style: { width: 80 }, placeholder: 'min', 'aria-label': 'Minutes', defaultValue: r.minutes ?? '', onBlur: e => set(i, { minutes: e.target.value }) }),
-      h('button', { className: 'btn sm', 'aria-label': 'Remove', onClick: () => onChange(rows.filter((_, j) => j !== i)) }, '×'))),
+      h('input', { type: 'number', style: { width: 80 }, placeholder: 'min', 'aria-label': 'Minutes for ' + r.name, value: r.minutes ?? '', onChange: e => set(i, { minutes: e.target.value }) }),
+      h('button', { className: 'btn sm', 'aria-label': 'Remove ' + r.name, onClick: () => onChange(rows.filter((_, j) => j !== i)) }, '×'))),
     h('button', { className: 'btn sm', style: { marginTop: 6 }, onClick: () => onChange([...rows, { name: activities[0] || 'Activity', when: null, minutes: null }]) }, '+ Add'));
 }
 
@@ -408,39 +446,54 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
   const [wiping, setWiping] = useState(false);
   const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [name, setName] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false);
   const st = shared.state;
-  const go = async (fn, okMsg) => { setBusy(true); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); return true; } catch (e) { toast(e.message); return false; } finally { setBusy(false); } };
+  const [err, setErr] = useState(null);   // inline, persistent error under the step it belongs to (sign-in, join, create)
+  const friendly = m => /invalid login credentials/i.test(m) ? 'Email or account password is wrong.' : m;
+  const go = async (fn, okMsg, where) => { setBusy(true); setErr(null); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); return true; } catch (e) { if (where) setErr({ where, msg: friendly(e.message) }); else toast(e.message); return false; } finally { setBusy(false); } };
+  const errLine = where => err && err.where === where && h('p', { role: 'alert', style: { color: 'var(--bad)', margin: '6px 0 0' } }, (where === 'join' ? 'Could not join: ' : where === 'create' ? 'Could not create: ' : 'Could not sign in: ') + err.msg);
   const body = () => {
     if (shared.kind === 'local') return h('p', { className: 'muted', style: { margin: 0 } }, 'This build keeps data in this browser only. A shared build needs a config.json with the Supabase project URL and anon key (see tracker-app/README.md), then everyone opens the same web page.');
-    if (!password) return h('div', { style: { border: '1px solid var(--bad)', borderRadius: 8, padding: 10 } },
-      h('p', { style: { color: 'var(--bad)', fontWeight: 600, margin: '0 0 6px' } }, (shared.kind !== 'local' && localStorage.getItem('behavior_log_device_v1') ? 'Your shared log is waiting. ' : '') + 'This browser has no data password, so the sign-in fields are hidden.'),
-      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Enter the same data password everyone on the shared log uses. It encrypts every note before upload; the server never sees it. The sign-in fields appear right after.'),
-      h('button', { className: 'btn primary', onClick: () => onPassword('set') }, 'Enter the data password'));
-    if (st.status === 'signed-out' || !st.user) return h(React.Fragment, null,
-      st.expired && h('p', { style: { color: 'var(--bad)', marginTop: 0 } }, 'Your sign-in expired. Sign in again with your account email and password. Nothing was lost: notes made on this device upload at the next sync.'),
-      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Sign in with an email and an account password (this one is only for signing in; it can differ from the data password).'),
-      h('div', { className: 'row' },
-        h('input', { type: 'email', className: 'grow', placeholder: 'Email', autoComplete: 'username', value: email, onChange: e => setEmail(e.target.value.trim().slice(0, 120)) }),
-        h('input', { type: 'password', className: 'grow', placeholder: 'Account password', autoComplete: 'current-password', value: pw, onChange: e => setPw(e.target.value.slice(0, 200)) }),
-        h('button', { className: 'btn primary', disabled: busy || !email || pw.length < 8, onClick: () => go(() => shared.signIn(email, pw), 'Signed in') }, 'Sign in'),
-        h('button', { className: 'btn', disabled: busy || !email || pw.length < 8, onClick: () => go(() => shared.signUp(email, pw), r => r === 'confirm-email' ? 'Check your email for a confirmation link, then sign in' : 'Account created') }, 'Create account')),
-      pw && pw.length < 8 && h('p', { className: 'muted' }, 'Account password: at least 8 characters.'));
-    if (st.status === 'no-vault') return h(React.Fragment, null,
-      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Signed in as ' + st.user.email + '. Start a new shared log, or join one with the code its owner gives you.'),
-      st.vaults.length > 0 && h('div', { className: 'row' }, h('span', { className: 'muted' }, 'Your shared logs:'), st.vaults.map(v => h('button', { key: v.id, className: 'chip', onClick: () => go(() => shared.chooseVault(v), 'Using ' + v.name) }, v.name))),
-      h('div', { className: 'row', style: { marginTop: 8 } },
-        h('input', { className: 'grow', placeholder: 'Name for a new shared log, e.g. Rhea 2026-27', value: name, onChange: e => setName(Security.sanitizeText(e.target.value, 60)) }),
-        h('button', { className: 'btn primary', disabled: busy || !name.trim(), onClick: () => go(() => shared.createVault(name.trim()), 'Shared log created') }, 'Create')),
-      h('div', { className: 'row', style: { marginTop: 8 } },
-        h('input', { className: 'grow', placeholder: 'Join code from the owner', value: code, onChange: e => setCode(e.target.value.replace(/[^a-z0-9]/gi, '').slice(0, 20)) }),
-        h('button', { className: 'btn', disabled: busy || code.length < 6, onClick: () => go(() => shared.joinVault(code), 'Joined') }, 'Join'),
-        h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.listVaults()) }, 'Show my shared logs'),
-        h('button', { className: 'btn link', disabled: busy, onClick: () => go(() => shared.signOut(), 'Signed out') }, 'Sign out')));
+    if (st.status === 'resuming') return h('p', { className: 'muted', style: { margin: 0 } }, 'Reconnecting to your shared log…');
+    const signedIn = !!st.user, hasVault = signedIn && !!st.vault;
+    // Three steps, always visible: the current one is bold, done ones show a check, later ones are shown but disabled (never hidden)
+    if (!hasVault) {
+      const step = (n, done, active, title, children) => h('div', { style: { marginTop: 10, opacity: done || active ? 1 : 0.75 } },
+        h('div', { style: { fontWeight: active ? 700 : 500 } }, (done ? '✓ ' : n + ' ') + title), children);
+      return h(React.Fragment, null,
+        h('p', { className: 'muted', style: { marginTop: 0 } }, 'To use the shared log on this device:'),
+        step(1, !!password, !password, 'Data password — the same one everyone on this log uses. It scrambles every note before it leaves this device.',
+          h('div', { className: 'row', style: { marginTop: 4 } }, password ? h('button', { className: 'btn sm', onClick: () => onPassword('change') }, 'Change') : h('button', { className: 'btn primary', onClick: () => onPassword('set') }, 'Enter the data password'))),
+        step(2, signedIn, !!password && !signedIn, signedIn ? 'Signed in as ' + st.user.email : 'Sign in — your email and your account password (yours only; it can differ from the data password).',
+          !signedIn && h(React.Fragment, null,
+            st.expired && h('p', { role: 'alert', style: { color: 'var(--bad)', margin: '4px 0' } }, 'Your sign-in has expired. Sign in again with your email and account password. Nothing is lost: notes you added on this device upload at the next sync.'),
+            h('div', { className: 'row', style: { marginTop: 4 } },
+              h('input', { type: 'email', className: 'grow', placeholder: 'Email', 'aria-label': 'Email', autoComplete: 'username', disabled: !password, value: email, onChange: e => setEmail(e.target.value.trim().slice(0, 120)) }),
+              h('input', { type: 'password', className: 'grow', placeholder: 'Account password', 'aria-label': 'Account password', autoComplete: 'current-password', disabled: !password, value: pw, onChange: e => setPw(e.target.value.slice(0, 200)) }),
+              h('button', { className: 'btn primary', disabled: !password || busy || !email || pw.length < 8, onClick: () => go(() => shared.signIn(email, pw), 'Signed in', 'signin') }, 'Sign in'),
+              h('button', { className: 'btn', disabled: !password || busy || !email || pw.length < 8, onClick: () => go(() => shared.signUp(email, pw), r => r === 'confirm-email' ? 'Check your email for a confirmation link, then sign in' : 'Account created', 'signin') }, 'Create account')),
+            pw && pw.length < 8 && h('p', { className: 'muted', style: { margin: '4px 0 0' } }, 'Account password: at least 8 characters.'),
+            errLine('signin'))),
+        step(3, false, signedIn, 'Join code — from the person who owns the log. Skip this if you already belong to a log.',
+          h(React.Fragment, null,
+            h('div', { className: 'row', style: { marginTop: 4 } },
+              h('input', { className: 'grow', placeholder: 'Join code', 'aria-label': 'Join code', disabled: !signedIn || !password, value: code, onChange: e => setCode(e.target.value.replace(/[^a-z0-9]/gi, '').slice(0, 20)) }),
+              h('button', { className: 'btn primary', disabled: !signedIn || !password || busy || code.length < 6, onClick: () => go(() => shared.joinVault(code), 'Joined', 'join') }, 'Join'),
+              h('button', { className: 'btn', disabled: !signedIn || busy, onClick: () => go(() => shared.listVaults().then(v => { if (!v.length) toast('You are not on any shared log yet. Create one or enter a join code.'); })) }, 'Show my shared logs')),
+            errLine('join'),
+            signedIn && st.vaults.length > 0 && h('div', { className: 'row', style: { marginTop: 6 } }, h('span', { className: 'muted' }, 'Your shared logs:'), st.vaults.map(v => h('button', { key: v.id, className: 'chip', onClick: () => go(() => shared.chooseVault(v), 'Using ' + v.name) }, v.name))),
+            signedIn && h('details', { style: { marginTop: 8 } }, h('summary', { className: 'muted' }, 'Start a new shared log instead (you become its owner)'),
+              h('div', { className: 'row', style: { marginTop: 6 } },
+                h('input', { className: 'grow', placeholder: 'Name for the new shared log, e.g. Rhea 2026-27', 'aria-label': 'Name for the new shared log', disabled: !password, value: name, onChange: e => setName(Security.sanitizeText(e.target.value, 60)) }),
+                h('button', { className: 'btn', disabled: !password || busy || !name.trim(), onClick: () => go(() => shared.createVault(name.trim()), 'Shared log created', 'create') }, 'Create')),
+              errLine('create')),
+            signedIn && h('div', { style: { marginTop: 8 } }, h('button', { className: 'btn link', disabled: busy, onClick: () => go(() => shared.signOut(), 'Signed out') }, 'Sign out')))));
+    }
     return h(React.Fragment, null,
       h('div', { className: 'kv' },
         h('span', null, 'Shared log'), h('strong', null, st.vault.name + (st.vault.role === 'owner' ? ' (you own it)' : '')),
         h('span', null, 'Signed in as'), h('span', null, st.user.email),
         st.vault.join_code && h('span', null, 'Join code'), st.vault.join_code && h('code', null, st.vault.join_code),
-        h('span', null, 'Last sync'), h('span', null, st.error ? h(Badge, { kind: 'bad' }, st.error) : st.last ? st.last.toLocaleString() : 'Not yet')),
+        h('span', null, 'Last sync'), h('span', null, st.error ? h('span', { role: 'alert', style: { color: 'var(--bad)' } }, st.error) : st.last ? st.last.toLocaleString() : 'Not yet')),
+      st.needsSchema && h('details', { className: 'muted', style: { marginBottom: 8 } }, h('summary', null, 'For the person who set this up'), 'Run supabase/schema-v4.sql once in the Supabase SQL Editor, then reload.'),
       Array.isArray(st.bad) && st.bad.length > 0 && (() => {
         const days = st.bad.filter(x => x !== 'settings'), haveLocal = days.filter(ds => localDays.includes(ds)), missing = days.filter(ds => !localDays.includes(ds));
         return h('div', { style: { border: '1px solid var(--warn)', borderRadius: 8, padding: 10, margin: '8px 0' } },
@@ -451,9 +504,10 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
             h('button', { className: 'btn link', onClick: () => onPassword('change') }, 'Change my data password'))); })(),
       st.vault.join_code && h('p', { className: 'muted' }, 'Give the join code and the data password to each teacher or parent. Keep both private: together they open the log.'),
       h('div', { style: { marginTop: 8 } }, h('div', { className: 'row' }, h('strong', null, 'People on this log'), h('button', { className: 'btn sm', disabled: busy, onClick: () => go(() => shared.listMembers()) }, st.members ? 'Refresh' : 'Show')),
-        (() => { const list = st.members && st.members.length ? st.members : [{ email: st.user.email, role: st.vault.role, joined_at: null }];
-          return h(React.Fragment, null, h('table', null, h('tbody', null, list.map((m, i) => h('tr', { key: i }, h('td', null, m.email + (m.email === st.user.email ? ' (you)' : '')), h('td', null, m.role), h('td', { className: 'muted' }, m.joined_at ? 'joined ' + new Date(m.joined_at).toLocaleDateString() : ''))))),
-            st.members && !st.members.length && h('p', { className: 'muted' }, 'Only you are listed. If others have joined and still do not appear, run supabase/schema-v2.sql once in the Supabase SQL Editor.')); })(),
+        st.membersError ? h('p', { role: 'alert', style: { color: 'var(--bad)' } }, 'Could not load the list: ' + st.membersError)
+          : st.members === undefined ? h('p', { className: 'muted' }, 'Press Show to list the people on this log.')
+          : !st.members.length ? h('p', { className: 'muted' }, 'Only you are listed so far.')
+          : h('table', null, h('tbody', null, st.members.map(m => h('tr', { key: m.email }, h('td', null, m.email + (m.email === st.user.email ? ' (you)' : '')), h('td', null, m.role), h('td', { className: 'muted' }, m.joined_at ? 'joined ' + new Date(m.joined_at).toLocaleDateString() : ''))))),
         h('p', { className: 'muted', style: { marginBottom: 0 } }, 'To add someone yourself: Supabase → Authentication → Users → Invite user. They get an email, click the link, land here, choose an account password, then set the data password and enter the join code. Or they create their own account on this card.')),
       h('div', { className: 'row' },
         h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.run(), 'Synced') }, 'Sync now'),
@@ -473,22 +527,23 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
     body());
 }
 
-function SettingsView({ settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes, toast, shared, engineStatus, entries }) {
+function SettingsView({ settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes, toast, shared, engineStatus, entries, importError, dismissImportError, importBusy }) {
   const fileRef = useRef(null);
-  const upd = patch => setSettings({ ...settings, ...patch, _u: new Date().toISOString() });
+  const upd = patch => setSettings(s => ({ ...s, ...patch, _u: new Date().toISOString() }));   // functional: a sync commit in between is not overwritten
   const [newAct, setNewAct] = useState('');
   const [testing, setTesting] = useState(false);
   const txt = (val, on, w) => h('input', { value: val, style: { width: w || '100%' }, onChange: e => on(Security.sanitizeText(e.target.value, LIMITS.label)) });
   return h(React.Fragment, null,
     h(Card, { title: 'Data & privacy' },
-      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Data is saved only in this browser. Export a file to share with a teacher or parent, then they Import it. ',
-        password ? 'Password is ON: data and exports are encrypted (AES-256).' : 'Password is OFF.'),
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Notes are saved in this browser. Export a file to hand to a teacher or parent, who then imports it. ',
+        password ? 'Data password is ON: notes, exports and uploads are scrambled (AES-256).' : 'Data password is OFF: notes are stored unscrambled in this browser.'),
       h('div', { className: 'row' },
         h('button', { className: 'btn primary', onClick: onExport }, 'Export file'),
-        h('button', { className: 'btn', onClick: () => fileRef.current.click() }, 'Import file'),
-        h('input', { ref: fileRef, type: 'file', accept: '.json,application/json', hidden: true, onChange: e => { onImport(e.target.files[0]); e.target.value = ''; } }),
-        h('button', { className: 'btn', onClick: () => onPassword(password ? 'change' : 'set') }, password ? 'Change password' : 'Set password'),
-        password && h('button', { className: 'btn', onClick: () => onPassword('remove') }, 'Remove password')),
+        h('button', { className: 'btn', disabled: importBusy, onClick: () => fileRef.current.click() }, importBusy ? 'Opening file…' : 'Import file'),
+        h('input', { ref: fileRef, type: 'file', accept: '.json,application/json', hidden: true, disabled: importBusy, onChange: e => { onImport(e.target.files[0]); e.target.value = ''; } }),
+        h('button', { className: 'btn', onClick: () => onPassword(password ? 'change' : 'set') }, password ? 'Change data password' : 'Set data password'),
+        password && h('button', { className: 'btn', onClick: () => onPassword('remove') }, 'Remove data password')),
+      importError && h('p', { role: 'alert', style: { color: 'var(--bad)', margin: '8px 0 0' } }, 'Import failed: ' + importError, ' ', h('button', { className: 'btn sm', onClick: dismissImportError }, 'Dismiss')),
       h('div', { className: 'row', style: { marginTop: 10 } },
         h('button', { className: 'btn', onClick: onReset }, 'Reload sample data'),
         h('button', { className: 'btn danger', onClick: onErase }, 'Erase all data'))),
@@ -505,10 +560,11 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
       settings.onlineEngine && settings.onlineEngine !== 'none' && (() => { const id = settings.onlineEngine, o = ONLINE[id], key = settings[o.keyField] || '', model = settings[o.modelField];
         const cost = m => m.inPerM == null ? 'price not published' : '~$' + ((CLAUDE_TOKENS_PER_NOTE.input * m.inPerM + CLAUDE_TOKENS_PER_NOTE.output * m.outPerM) / 1e6).toFixed(4) + '/note';
         return h('div', { className: 'row', style: { marginTop: 10 } },
-          h('input', { type: 'password', autoComplete: 'off', className: 'grow', placeholder: o.label + ' API key (stays in this browser, never exported)', value: key, onChange: e => upd({ [o.keyField]: Security.sanitizeText(e.target.value, 200).trim(), onlineVerified: false }) }),
+          h('input', { type: 'password', autoComplete: 'off', className: 'grow', 'aria-label': o.label + ' API key', placeholder: 'Paste the ' + o.label + ' key here', value: key, onChange: e => upd({ [o.keyField]: Security.sanitizeText(e.target.value, 200).trim(), onlineVerified: false }) }),
           h('select', { value: model, 'aria-label': 'Model', onChange: e => upd({ [o.modelField]: e.target.value, onlineVerified: false }) }, o.models.map(m => h('option', { key: m.id, value: m.id }, m.label + ' · ' + cost(m)))),
-          h('button', { className: 'btn', disabled: !key || engineStatus.state === 'testing', onClick: () => { setTesting(true); Scorer.online('Good', { kind: 'lesson', label: 'UFLI' }, settings).then(r => { engineStatus.ok(r.ms); upd({ onlineVerified: true }); toast('OK: ' + model + ' answered in ' + r.ms + ' ms. Online scoring is on.'); }).catch(e => { if (e.status === 429) { engineStatus.waiting(0, (e.retryAfter || 30) * 1000, true); upd({ onlineVerified: true }); toast('Key accepted, but ' + o.label + ' is rate limiting right now. Scoring will retry on its own.'); } else { engineStatus.fail(e.message); upd({ onlineVerified: false }); toast('Failed: ' + e.message); } }).finally(() => setTesting(false)); } }, testing ? 'Testing…' : 'Test ' + id.charAt(0).toUpperCase() + id.slice(1) + ' key'),
+          h('button', { className: 'btn', disabled: !key || testing, onClick: () => { if (testing) return; if (!settings.onlineAck && !confirm('Send notes to ' + (id === 'gemini' ? 'Google' : 'Anthropic') + ' for scoring? When this is on, the text of each note and its block name (for example \'Reading\') are sent to the company you chose, from this device, using your key. The student\'s name is not sent. Notes are scored offline on this device either way; the online model only adds a second opinion. You can turn this off at any time in Settings.')) return; if (!settings.onlineAck) upd({ onlineAck: true }); setTesting(true); Scorer.online('Good', { kind: 'lesson', label: 'UFLI' }, settings).then(r => { engineStatus.ok(r.ms); upd({ onlineVerified: true }); toast('OK: ' + model + ' answered in ' + r.ms + ' ms. Online scoring is on.'); }).catch(e => { if (e.status === 429) { engineStatus.waiting(0, (e.retryAfter || 30) * 1000, true); upd({ onlineVerified: true }); toast('Key accepted, but ' + o.label + ' is rate limiting right now. Scoring will retry on its own.'); } else { engineStatus.fail(e.message); upd({ onlineVerified: false }); toast('Failed: ' + e.message); } }).finally(() => setTesting(false)); } }, testing ? 'Testing…' : 'Test ' + id.charAt(0).toUpperCase() + id.slice(1) + ' key'),
           h('span', { style: { width: '100%' } }, h(Badge, { kind: engineStatus.state === 'ok' ? 'ok' : engineStatus.state === 'error' ? 'bad' : 'warn' }, engineStatus.state === 'ok' ? 'Key works' : engineStatus.state === 'limited' ? 'Key accepted · rate limited, retrying' : engineStatus.state === 'error' ? 'Failed' : 'Not tested yet'), ' ', h('span', { className: 'muted' }, engineStatus.msg + (engineStatus.at ? ' · ' + engineStatus.at.toLocaleTimeString() : ''))),
+          h('span', { className: 'muted', style: { width: '100%' } }, 'The key stays in this browser and is never exported or shared.'),
           id === 'gemini' && h('span', { className: 'muted', style: { width: '100%' } }, 'Gemini support is written from Google\'s docs and not yet tried with a live key; use the test button and tell me what it says.'));
       })(),
       h('div', { className: 'row', style: { marginTop: 10 } },
@@ -574,22 +630,49 @@ function ResearchView() {
 
 // ── Password dialog ─────────────────────────────────────────────────────────
 // ── Import choice: merge (newest day wins) or replace
-function ImportDialog({ fileName, days, onMerge, onReplace, onCancel }) {
-  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true }, h('div', { className: 'card' },
-    h('h2', null, 'Import "' + fileName + '"'), h('p', { className: 'muted' }, days + ' day(s) in the file.'),
+function ImportDialog({ fileName, days, first, last, onMerge, onReplace, onCancel }) {
+  const box = useDialog(onCancel), [hid] = useState(dialogId);
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-labelledby': hid }, h('div', { className: 'card', ref: box },
+    h('h2', { id: hid }, 'Import "' + fileName + '"'),
+    h('p', { className: 'muted' }, days ? days + ' day(s) in the file, from ' + fmtDate(first) + ' to ' + fmtDate(last) + '.' : 'This file has no days in it.'),
     h('div', { className: 'row' },
-      h('button', { className: 'btn primary', onClick: onMerge }, 'Merge into current data'),
-      h('button', { className: 'btn danger', onClick: onReplace }, 'Replace everything'),
+      h('button', { className: 'btn primary', onClick: onMerge }, 'Merge (keep what is here, add the file)'),
+      h('button', { className: 'btn danger', disabled: !days, onClick: onReplace }, 'Replace (start over from the file)…'),
       h('button', { className: 'btn', onClick: onCancel }, 'Cancel')),
-    h('p', { className: 'muted', style: { marginBottom: 0 } }, 'Merge keeps every day you already have; where both have the same day, the newer edit wins. Settings come from the file only when newer. Replace discards what is here first.')));
+    h('p', { className: 'muted', style: { marginBottom: 0 } }, 'Merge keeps every day you already have; where both have the same day, the newer edit wins. Settings come from the file. Replace throws away what is here first.')));
+}
+
+// Second step of Replace: says exactly what is thrown away, and that a shared log is overwritten for everyone
+function ReplaceDialog({ fileName, days, local, shared, onExport, onConfirm, onCancel }) {
+  const box = useDialog(onCancel), [hid] = useState(dialogId);
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-labelledby': hid },
+    h('div', { className: 'card', ref: box, style: { borderColor: 'var(--bad)' } },
+      h('h2', { id: hid, style: { color: 'var(--bad)' } }, 'Replace everything with "' + fileName + '"?'),
+      h('p', { style: { fontWeight: 600, marginTop: 0 } }, 'The ' + local + ' day(s) in this browser are thrown away and replaced by the ' + days + ' day(s) in the file.' + (shared ? ' Within a few seconds the shared log is overwritten too, for everyone on it.' : '')),
+      h('div', { className: 'row' },
+        h('button', { className: 'btn', onClick: onExport }, 'Export a copy first'),
+        h('button', { className: 'btn danger', onClick: onConfirm }, 'Replace'),
+        h('button', { className: 'btn', onClick: onCancel }, 'Cancel'))));
+}
+
+// An invite or sign-in link opened on a device that is already signed in as someone else: ask, never switch silently
+function LinkConflictDialog({ link, onStay, onSwitch }) {
+  const box = useDialog(onStay), [hid] = useState(dialogId);
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-labelledby': hid },
+    h('div', { className: 'card', ref: box },
+      h('h2', { id: hid }, 'This link signs you in as a different account'),
+      h('p', null, 'You are signed in as ' + link.current + '. The link you opened is for ' + link.email + '. Which one should this device use?'),
+      h('div', { className: 'row' },
+        h('button', { className: 'btn primary', onClick: onStay }, 'Stay as ' + link.current),
+        h('button', { className: 'btn', onClick: onSwitch }, 'Switch to ' + link.email))));
 }
 
 // Strong-warning dialog before wiping a shared log: a 4-digit code typed by hand, an export reminder, and the button stays disabled until the code matches.
 function WipeDialog({ name, onExport, onCancel, onConfirm }) {
-  const [code, setCode] = useState('');
-  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, onClick: e => e.target === e.currentTarget && onCancel() },
-    h('div', { className: 'card', style: { borderColor: 'var(--bad)' } },
-      h('h2', { style: { color: 'var(--bad)' } }, 'Delete the shared log "' + name + '"?'),
+  const [code, setCode] = useState(''), box = useDialog(onCancel), [hid] = useState(dialogId);
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-labelledby': hid, onClick: e => e.target === e.currentTarget && onCancel() },
+    h('div', { className: 'card', ref: box, style: { borderColor: 'var(--bad)' } },
+      h('h2', { id: hid, style: { color: 'var(--bad)' } }, 'Delete the shared log "' + name + '"?'),
       h('p', { style: { color: 'var(--bad)', fontWeight: 600, marginTop: 0 } }, 'This cannot be undone. Every note, every day and the shared settings are deleted on the server for everyone on this log, teachers and parents included.'),
       h('p', { className: 'muted' }, 'Export a copy first. The file can be imported again later with Merge.'),
       h('div', { className: 'row', style: { marginBottom: 10 } }, h('button', { className: 'btn', onClick: onExport }, 'Export file now')),
@@ -600,14 +683,16 @@ function WipeDialog({ name, onExport, onCancel, onConfirm }) {
         h('button', { className: 'btn', onClick: onCancel }, 'Cancel'))));
 }
 
-function PasswordDialog({ title, confirmNew, error, onSubmit, onCancel }) {
+function PasswordDialog({ title, note, confirmNew, error, onSubmit, onCancel }) {
   const [a, setA] = useState(''), [b, setB] = useState(''), [busy, setBusy] = useState(false);
+  const box = useDialog(onCancel), [hid] = useState(dialogId);
   const mismatch = confirmNew && b && a !== b;
   const tooShort = confirmNew && a.length > 0 && a.length < 8;
-  const submit = async e => { e.preventDefault(); if (mismatch || tooShort || !a) return; setBusy(true); await onSubmit(a); setBusy(false); };
-  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-label': title },
-    h('form', { className: 'card', onSubmit: submit },
-      h('h2', null, title),
+  const submit = async e => { e.preventDefault(); if (mismatch || tooShort || !a) return; setBusy(true); try { await onSubmit(a); } finally { setBusy(false); } };
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-labelledby': hid },
+    h('form', { className: 'card', ref: box, onSubmit: submit },
+      h('h2', { id: hid }, title),
+      note && h('p', { className: 'muted', style: { marginTop: 0 } }, note),
       confirmNew && h('p', { className: 'muted', style: { marginTop: 0 } }, 'If you forget it, the data cannot be recovered. Keep an exported copy.'),
       h('label', { className: 'field' }, 'Password', h('input', { type: 'password', autoFocus: true, autoComplete: confirmNew ? 'new-password' : 'current-password', value: a, onChange: e => setA(e.target.value) })),
       confirmNew && h('label', { className: 'field', style: { marginTop: 8 } }, 'Repeat password', h('input', { type: 'password', autoComplete: 'new-password', value: b, onChange: e => setB(e.target.value) })),

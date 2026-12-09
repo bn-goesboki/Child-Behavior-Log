@@ -17,7 +17,7 @@ const Sync = {
   adapter: null,
   init() { this.adapter = CONFIG.supabaseUrl && CONFIG.supabaseAnonKey ? new SupabaseSync(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey) : new LocalSync(); return this.adapter; },
   // What leaves the device (encrypted): settings without keys or sample flag
-  shareableSettings(s) { const { apiKey, geminiKey, isSample, onlineVerified, ...rest } = s; return rest; },
+  shareableSettings(s) { const { apiKey, geminiKey, isSample, onlineVerified, onlineAck, ...rest } = s; return rest; },
 
   // Per-day merge, newest `_u` wins; ties keep local. Returns { entries, toPush: [ds...], changed: bool }
   t(iso) { const n = Date.parse(iso || ''); return Number.isFinite(n) ? n : 0; },   // timestamps compare as numbers: Postgres returns +00:00, browsers write Z
@@ -52,8 +52,8 @@ class SupabaseSync {
   get kind() { return 'supabase'; }
   static DEVICE_KEY = 'behavior_log_device_v1';
 
-  _load() { try { const d = JSON.parse(localStorage.getItem(SupabaseSync.DEVICE_KEY) || '{}'); this.refresh = typeof d.refresh === 'string' ? d.refresh : null; this.vaultId = typeof d.vaultId === 'string' ? d.vaultId : null; } catch { this.refresh = null; this.vaultId = null; } }
-  _store() { localStorage.setItem(SupabaseSync.DEVICE_KEY, JSON.stringify({ refresh: this.refresh, vaultId: this.vaultId })); }
+  _load() { try { const d = JSON.parse(localStorage.getItem(SupabaseSync.DEVICE_KEY) || '{}'); this.refresh = typeof d.refresh === 'string' ? d.refresh : null; this.vaultId = typeof d.vaultId === 'string' ? d.vaultId : null; this.userId = typeof d.userId === 'string' ? d.userId : null; this.userEmail = typeof d.userEmail === 'string' ? d.userEmail : null; } catch { this.refresh = null; this.vaultId = null; } }
+  _store() { localStorage.setItem(SupabaseSync.DEVICE_KEY, JSON.stringify({ refresh: this.refresh, vaultId: this.vaultId, userId: this.userId || null, userEmail: this.userEmail || null })); }
 
   ready() { return !!(this.session && this.vault); }
   user() { return this.session ? { id: this.session.user.id, email: this.session.user.email } : null; }
@@ -61,7 +61,7 @@ class SupabaseSync {
   async _fetch(path, opts = {}, auth = true) {
     const headers = { apikey: this.anon, 'content-type': 'application/json', ...(opts.headers || {}) };
     if (auth) { await this._ensureToken(); headers.authorization = 'Bearer ' + this.session.access_token; }
-    const res = await fetch(this.url + path, { ...opts, headers });
+    const res = await fetch(this.url + path, { ...opts, headers, signal: AbortSignal.timeout(20000) });   // one hung request must not stall every later sync
     const text = await res.text();
     let body = null; try { body = text ? JSON.parse(text) : null; } catch { body = null; }
     if (!res.ok) {
@@ -73,7 +73,7 @@ class SupabaseSync {
   _setSession(s) {
     if (!s || !s.access_token || !s.refresh_token || !s.user) throw new Error('Unexpected sign-in response');
     this.session = { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Date.now() + Math.max(60, (s.expires_in || 3600) - 60) * 1000, user: { id: s.user.id, email: s.user.email } };
-    this.refresh = s.refresh_token; this._store();
+    this.refresh = s.refresh_token; this.userId = s.user.id; this.userEmail = s.user.email; this._store();
   }
   _storedRefresh() { try { return (JSON.parse(localStorage.getItem(SupabaseSync.DEVICE_KEY) || '{}') || {}).refresh || null; } catch { return null; } }
   _refreshCall(rt) { return this._fetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: rt }) }, false); }
@@ -139,12 +139,18 @@ class SupabaseSync {
     const frag = location.hash.startsWith('#') ? new URLSearchParams(location.hash.slice(1)) : null;
     if (!frag || !frag.get('access_token') || !frag.get('refresh_token')) return null;
     const type = frag.get('type') || '';
-    const me = await fetch(this.url + '/auth/v1/user', { headers: { apikey: this.anon, authorization: 'Bearer ' + frag.get('access_token') } }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!['invite', 'recovery', 'magiclink', 'signup', 'email_change'].includes(type)) { history.replaceState(null, '', location.pathname + location.search); return null; }   // only links Supabase itself sends
+    const me = await fetch(this.url + '/auth/v1/user', { headers: { apikey: this.anon, authorization: 'Bearer ' + frag.get('access_token') }, signal: AbortSignal.timeout(20000) }).then(r => r.ok ? r.json() : null).catch(() => null);
     if (!me || !me.id) return null;
-    this._setSession({ access_token: frag.get('access_token'), refresh_token: frag.get('refresh_token'), expires_in: Number(frag.get('expires_in')) || 3600, user: me });
+    const tokens = { access_token: frag.get('access_token'), refresh_token: frag.get('refresh_token'), expires_in: Number(frag.get('expires_in')) || 3600, user: me };
     history.replaceState(null, '', location.pathname + location.search);
+    // A device that is already signed in as someone else never switches silently: the app asks first (login CSRF guard)
+    if ((this.refresh || this.userId) && this.userId && me.id !== this.userId) return { type, conflict: true, email: me.email, current: this.userEmail || 'another account', tokens };
+    this._setSession(tokens);
     return { type, email: me.email, needsPassword: type === 'invite' || type === 'recovery' || type === 'magiclink' };
   }
+  async adoptLink(tokens) { this._setSession(tokens); this.vault = null; this.vaultId = null; this._store(); await this._loadVault(); }
+  forgetDevice() { this.session = null; this.refresh = null; this.vault = null; this.vaultId = null; this.userId = null; this.userEmail = null; try { localStorage.removeItem(SupabaseSync.DEVICE_KEY); } catch { /* storage unavailable */ } }
   async setAccountPassword(password) { await this._fetch('/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password }) }); }
   async _loadVault() {
     const list = await this.vaults();
@@ -156,6 +162,7 @@ class SupabaseSync {
 
   // A new shared log: fresh salt, check blob = encrypt('ok') so other devices can verify the password
   async createVault(name, password) {
+    if (!password) throw new Error('Set the data password first');   // Crypto.encrypt('ok', null) would encrypt with the string "null"
     const check = await Crypto.encrypt('ok', password, null);
     const salt = check.salt; delete check.salt;
     const r = await this._fetch('/rest/v1/rpc/create_vault', { method: 'POST', body: JSON.stringify({ p_name: name, p_salt: salt, p_check: check }) });
@@ -180,18 +187,23 @@ class SupabaseSync {
 
   // Rows changed after `since` (ISO) → decrypted. Rows this password cannot open are skipped and counted.
   async pull(since, password) {
-    const q = '/rest/v1/days?select=ds,blob,updated_at,updated_by&vault_id=eq.' + this.vault.id + (since ? '&updated_at=gt.' + encodeURIComponent(since) : '') + '&order=updated_at.asc&limit=2000';
+    // The cursor is server_at (set by the database, schema-v4.sql), never the device clock: a late upload or a wrong clock cannot hide rows.
+    const q = '/rest/v1/days?select=ds,blob,updated_at,updated_by,server_at&vault_id=eq.' + this.vault.id + (since ? '&server_at=gt.' + encodeURIComponent(since) : '') + '&order=server_at.asc&limit=2000';
     const rows = (await this._fetch(q)) || [];
-    const days = [], bad = [];
+    const days = [], bad = [], cap = Date.now() + 5 * 60 * 1000;
     for (const r of rows) {
       if (!Security.isValidDate(r.ds)) continue;
-      try { const entry = await this._dec(r.blob, password); if (!entry._u) entry._u = new Date(r.updated_at).toISOString(); days.push({ ds: r.ds, _u: r.updated_at, by: r.updated_by, entry }); } catch { bad.push(r.ds); }
+      try {
+        const entry = await this._dec(r.blob, password);
+        if (!entry._u || Sync.t(entry._u) > cap) entry._u = new Date(r.updated_at).toISOString();   // a future-dated edit must not win every merge forever
+        days.push({ ds: r.ds, _u: entry._u, by: r.updated_by, entry });
+      } catch { bad.push(r.ds); }
     }
     let settings = null;
-    const sr = await this._fetch('/rest/v1/vault_settings?select=blob,updated_at&vault_id=eq.' + this.vault.id + (since ? '&updated_at=gt.' + encodeURIComponent(since) : ''));
-    if (Array.isArray(sr) && sr[0]) { try { settings = { _u: sr[0].updated_at, value: await this._dec(sr[0].blob, password) }; } catch { bad.push('settings'); } }
-    const newest = rows.length ? rows[rows.length - 1].updated_at : (settings ? settings._u : since);
-    return { days, settings, bad, newest: newest && settings && settings._u > newest ? settings._u : newest };
+    const sr = await this._fetch('/rest/v1/vault_settings?select=blob,updated_at,server_at&vault_id=eq.' + this.vault.id + (since ? '&server_at=gt.' + encodeURIComponent(since) : ''));
+    if (Array.isArray(sr) && sr[0]) { try { settings = { _u: sr[0].updated_at, server_at: sr[0].server_at, value: await this._dec(sr[0].blob, password) }; } catch { bad.push('settings'); } }
+    const stamps = rows.map(r => r.server_at).concat(settings && settings.server_at ? [settings.server_at] : []).filter(Boolean).sort();
+    return { days, settings, bad, newest: stamps.length ? stamps[stamps.length - 1] : since };
   }
   // Upsert days (each { ds, entry }) and optionally settings. The server never sees plaintext.
   async push(days, settings, password) {
