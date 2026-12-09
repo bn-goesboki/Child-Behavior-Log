@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Behavior Log</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-0hZ1bJRCXRT0DBRS9VsELZHZJSb9dizH0G3lojs48/s=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-/PSifNA9MR640yzsC8X1joDD2lmcRV4hPzTQZdxbm7Q=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2563eb">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -116,7 +116,8 @@ const CONFIG = Object.freeze({"supabaseUrl": "https://bsnziqdxrsbondxgqckg.supab
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.7.2';
+const APP_VERSION = '0.7.3';
+const WIPE_CODE = '3865';   // asked for before deleting a shared log. A speed bump only: this file is public. The database allows the wipe only for the log's owner.
 const ICON_DATA = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E";   // data URL of the app icon, filled in by build.py
 const APP_NAME = 'Behavior Log';
 const SAVE_DEBOUNCE_MS = 800;
@@ -674,6 +675,7 @@ class LocalSync {
   user() { return null; }
   async signIn() { throw new Error('Shared storage is not set up in this build'); }
   async signOut() {}
+  async wipe() { throw new Error('Shared storage is not in this build'); }
   async pull() { return { days: [], settings: null }; }
   async push() {}
 }
@@ -738,6 +740,8 @@ class SupabaseSync {
   }
 
   async vaults() { return (await this._fetch('/rest/v1/rpc/my_vaults', { method: 'POST', body: '{}' })) || []; }
+  // Owner only (enforced by the database, supabase/schema-v3.sql): deletes every day and the settings row of the current shared log. Returns the number of days removed.
+  async wipe() { if (!this.vault) throw new Error('No shared log selected'); const n = await this._fetch('/rest/v1/rpc/wipe_vault', { method: 'POST', body: JSON.stringify({ p_vault: this.vault.id }) }); return Number(n) || 0; }
   async members() { if (!this.vault) return []; const r = await this._fetch('/rest/v1/rpc/vault_members', { method: 'POST', body: JSON.stringify({ p_vault: this.vault.id }) }); return Array.isArray(r) ? r : []; }
   // An invite, confirmation or password-reset link from Supabase lands here with tokens in the URL fragment. Adopt them, then clear the URL.
   async fromLink() {
@@ -10129,10 +10133,11 @@ function CompareCard({ settings, notes, toast }) {
 }
 
 // ── Shared storage card (Supabase): account, shared log, status
-function SharedStorageCard({ shared, password, toast }) {
+function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal }) {
+  const [wiping, setWiping] = useState(false);
   const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [name, setName] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false);
   const st = shared.state;
-  const go = async (fn, okMsg) => { setBusy(true); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); } catch (e) { toast(e.message); } finally { setBusy(false); } };
+  const go = async (fn, okMsg) => { setBusy(true); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); return true; } catch (e) { toast(e.message); return false; } finally { setBusy(false); } };
   const body = () => {
     if (shared.kind === 'local') return h('p', { className: 'muted', style: { margin: 0 } }, 'This build keeps data in this browser only. A shared build needs a config.json with the Supabase project URL and anon key (see tracker-app/README.md), then everyone opens the same web page.');
     if (!password) return h('p', { className: 'muted', style: { margin: 0 } }, 'Set a password first (Data & privacy above). Everyone on the shared log uses that same password; it encrypts every note before upload, and the server never sees it.');
@@ -10170,7 +10175,15 @@ function SharedStorageCard({ shared, password, toast }) {
       h('div', { className: 'row' },
         h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.run(), 'Synced') }, 'Sync now'),
         h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.chooseVault(null)) }, 'Switch shared log'),
-        h('button', { className: 'btn link', disabled: busy, onClick: () => go(() => shared.signOut(), 'Signed out on this device') }, 'Sign out')));
+        h('button', { className: 'btn link', disabled: busy, onClick: () => go(() => shared.signOut(), 'Signed out on this device') }, 'Sign out')),
+      st.vault.role === 'owner' && h('div', { style: { marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' } },
+        h('button', { className: 'btn danger', disabled: busy, onClick: () => setWiping(true) }, 'Delete shared log…'),
+        h('span', { className: 'muted', style: { marginLeft: 8 } }, 'Removes every note on the server for everyone. "Erase all data" above only clears this browser.')),
+      wiping && h(WipeDialog, { name: st.vault.name, onExport, onCancel: () => setWiping(false), onConfirm: async () => {
+        setWiping(false);
+        const ok = await go(() => shared.wipe(), n => 'Shared log deleted on the server (' + n + ' day(s) removed)');
+        if (ok && confirm('Also erase the copy in this browser?\n\nIf you keep it, the next sync uploads it again and the shared log fills back up from this device.')) onEraseLocal();
+      } }));
   };
   return h(Card, { title: 'Shared storage', right: shared.kind === 'local' ? h(Badge, null, 'Not in this build') : h(Badge, { kind: st.status === 'ready' ? (st.error ? 'bad' : 'ok') : '' }, st.status === 'ready' ? (st.error ? 'Problem' : 'On') : 'Off') },
     h('p', { className: 'muted', style: { marginTop: 0 } }, 'Lets several people log from different computers. Everything is encrypted in the browser with the shared password before it is uploaded; the hosting company only ever stores ciphertext. This browser stays the offline copy. Newest edit of a day wins.'),
@@ -10196,7 +10209,7 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
       h('div', { className: 'row', style: { marginTop: 10 } },
         h('button', { className: 'btn', onClick: onReset }, 'Reload sample data'),
         h('button', { className: 'btn danger', onClick: onErase }, 'Erase all data'))),
-    h(SharedStorageCard, { shared, password, toast }),
+    h(SharedStorageCard, { shared, password, toast, onExport, onEraseLocal: () => onErase(true) }),
     h(Card, { title: 'Student' }, h('div', { className: 'row', style: { gap: 16, alignItems: 'flex-end' } }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240)),
       h('label', { className: 'field' }, 'Target bedtime (charts show minutes early or late against it)', h('input', { type: 'time', value: settings.targetBedtime || '19:30', onChange: e => Security.isTime(e.target.value) && upd({ targetBedtime: e.target.value }) })))),
     h(Card, { title: 'Note scoring engines', right: h(Badge, { kind: 'ok' }, notes.length + ' notes scored · no key needed') },
@@ -10286,6 +10299,22 @@ function ImportDialog({ fileName, days, onMerge, onReplace, onCancel }) {
       h('button', { className: 'btn danger', onClick: onReplace }, 'Replace everything'),
       h('button', { className: 'btn', onClick: onCancel }, 'Cancel')),
     h('p', { className: 'muted', style: { marginBottom: 0 } }, 'Merge keeps every day you already have; where both have the same day, the newer edit wins. Settings come from the file only when newer. Replace discards what is here first.')));
+}
+
+// Strong-warning dialog before wiping a shared log: a 4-digit code typed by hand, an export reminder, and the button stays disabled until the code matches.
+function WipeDialog({ name, onExport, onCancel, onConfirm }) {
+  const [code, setCode] = useState('');
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, onClick: e => e.target === e.currentTarget && onCancel() },
+    h('div', { className: 'card', style: { borderColor: 'var(--bad)' } },
+      h('h2', { style: { color: 'var(--bad)' } }, 'Delete the shared log "' + name + '"?'),
+      h('p', { style: { color: 'var(--bad)', fontWeight: 600, marginTop: 0 } }, 'This cannot be undone. Every note, every day and the shared settings are deleted on the server for everyone on this log, teachers and parents included.'),
+      h('p', { className: 'muted' }, 'Export a copy first. The file can be imported again later with Merge.'),
+      h('div', { className: 'row', style: { marginBottom: 10 } }, h('button', { className: 'btn', onClick: onExport }, 'Export file now')),
+      h('label', { className: 'field' }, 'Type the 4-digit delete code to continue',
+        h('input', { inputMode: 'numeric', autoComplete: 'off', maxLength: 4, value: code, 'aria-label': 'Delete code', onChange: e => setCode(e.target.value.replace(/\D/g, '').slice(0, 4)) })),
+      h('div', { className: 'row', style: { marginTop: 12 } },
+        h('button', { className: 'btn danger', disabled: code !== WIPE_CODE, onClick: onConfirm }, 'Delete for everyone'),
+        h('button', { className: 'btn', onClick: onCancel }, 'Cancel'))));
 }
 
 function PasswordDialog({ title, confirmNew, error, onSubmit, onCancel }) {
@@ -10457,6 +10486,7 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
     chooseVault: wrap(async v => { a.useVault(v); }),
     listVaults: async () => { const vaults = await a.vaults(); setState(s => ({ ...s, vaults })); return vaults; },
     listMembers: async () => { const members = await a.members(); setState(s => ({ ...s, members })); return members; },
+    wipe: async () => { const n = await a.wipe(); since.current = null; synced.current = {}; setState(s => ({ ...s, last: null })); return n; },
     setAccountPassword: async pw => { await a.setAccountPassword(pw); setState(s => ({ ...s, link: null })); run(); },
     dismissLink: () => setState(s => ({ ...s, link: null })) };
 }
@@ -10572,7 +10602,7 @@ function App() {
   };
 
   const onReset = () => { if (confirm('Replace everything with the sample data?')) { adopt(sampleData(), true); toast('Sample data loaded'); } };
-  const onErase = () => { if (confirm('Erase all data and settings in this browser? This cannot be undone.')) { Storage.clear(); setPassword(null); adopt({ entries: {}, settings: defaultSettings() }, false); toast('Erased'); } };
+  const onErase = (silent) => { if (silent === true || confirm('Erase all data and settings in this browser? This cannot be undone.')) { Storage.clear(); setPassword(null); adopt({ entries: {}, settings: defaultSettings() }, false); toast('Erased'); } };
   const openDay = (ds, tab) => { setDate(ds); setView(tab || 'school'); window.scrollTo(0, 0); };
   const openReview = (ds, key) => setReviewing({ ds, key });
   const saveReview = r => { updateEntry(reviewing.ds, { reviews: { ...entries[reviewing.ds].reviews, [reviewing.key]: r } }); setReviewing(null); toast('Decision saved'); };

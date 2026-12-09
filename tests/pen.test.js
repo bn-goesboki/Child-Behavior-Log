@@ -24,7 +24,7 @@ const log = (k, v) => { out.push([k, v]); console.log(k + ':', typeof v === 'str
   await p.evaluate(X => { const set = (i, v) => { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); };
     const cards = [...document.querySelectorAll('.card')]; for (const c of cards) { const i = c.querySelector('tbody input, input[type=text], input:not([type])'); if (i && !c.innerText.startsWith('Shared')) set(i, X[0]); } }, XSS);
   await sleep(500);
-  for (const t of ['School', 'Home', 'IEP goals', 'Insights', 'Charts', 'Settings', 'Research']) { await clickText(p, '.tabs button', t); await sleep(400); }
+  for (const t of ['School', 'Home', 'Goals', 'Insights', 'Charts', 'Settings', 'Research']) { await clickText(p, '.tabs button', t); await sleep(400); }
   log('xss executed after typing in notes/labels', await p.evaluate(() => window.__xss === 1));
   log('raw tag rendered as HTML anywhere', await p.evaluate(() => !!document.querySelector('main img[src="x"], main svg[onload], main iframe, main style')));
   log('control chars stripped from note', await p.evaluate(() => { const d = JSON.parse(atob(JSON.parse(localStorage.getItem('behavior_log_v1')).data)); return !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(JSON.stringify(d)); }));

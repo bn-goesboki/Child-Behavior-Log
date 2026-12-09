@@ -107,7 +107,7 @@ function App() {
   };
 
   const onReset = () => { if (confirm('Replace everything with the sample data?')) { adopt(sampleData(), true); toast('Sample data loaded'); } };
-  const onErase = () => { if (confirm('Erase all data and settings in this browser? This cannot be undone.')) { Storage.clear(); setPassword(null); adopt({ entries: {}, settings: defaultSettings() }, false); toast('Erased'); } };
+  const onErase = (silent) => { if (silent === true || confirm('Erase all data and settings in this browser? This cannot be undone.')) { Storage.clear(); setPassword(null); adopt({ entries: {}, settings: defaultSettings() }, false); toast('Erased'); } };
   const openDay = (ds, tab) => { setDate(ds); setView(tab || 'school'); window.scrollTo(0, 0); };
   const openReview = (ds, key) => setReviewing({ ds, key });
   const saveReview = r => { updateEntry(reviewing.ds, { reviews: { ...entries[reviewing.ds].reviews, [reviewing.key]: r } }); setReviewing(null); toast('Decision saved'); };

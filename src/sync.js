@@ -40,6 +40,7 @@ class LocalSync {
   user() { return null; }
   async signIn() { throw new Error('Shared storage is not set up in this build'); }
   async signOut() {}
+  async wipe() { throw new Error('Shared storage is not in this build'); }
   async pull() { return { days: [], settings: null }; }
   async push() {}
 }
@@ -104,6 +105,8 @@ class SupabaseSync {
   }
 
   async vaults() { return (await this._fetch('/rest/v1/rpc/my_vaults', { method: 'POST', body: '{}' })) || []; }
+  // Owner only (enforced by the database, supabase/schema-v3.sql): deletes every day and the settings row of the current shared log. Returns the number of days removed.
+  async wipe() { if (!this.vault) throw new Error('No shared log selected'); const n = await this._fetch('/rest/v1/rpc/wipe_vault', { method: 'POST', body: JSON.stringify({ p_vault: this.vault.id }) }); return Number(n) || 0; }
   async members() { if (!this.vault) return []; const r = await this._fetch('/rest/v1/rpc/vault_members', { method: 'POST', body: JSON.stringify({ p_vault: this.vault.id }) }); return Array.isArray(r) ? r : []; }
   // An invite, confirmation or password-reset link from Supabase lands here with tokens in the URL fragment. Adopt them, then clear the URL.
   async fromLink() {

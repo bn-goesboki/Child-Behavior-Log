@@ -30,6 +30,7 @@ function mock(r) {
   if (path === '/auth/v1/user' && r.method() === 'GET') { const usr = Object.values(DB.users).find(x => x.id === me); return json(r, 200, { id: usr.id, email: usr.email }); }
   if (path === '/auth/v1/user' && r.method() === 'PUT') { const usr = Object.values(DB.users).find(x => x.id === me); usr.pw = body.password; return json(r, 200, { id: usr.id, email: usr.email }); }
   if (path === '/rest/v1/rpc/vault_members') return json(r, 200, isMember(body.p_vault) ? DB.members.filter(m => m.vault_id === body.p_vault).map(m => ({ email: Object.values(DB.users).find(u => u.id === m.user_id).email, role: m.role, joined_at: new Date().toISOString() })) : []);
+  if (path === '/rest/v1/rpc/wipe_vault') { const own = DB.members.some(m => m.vault_id === body.p_vault && m.user_id === me && m.role === 'owner'); if (!own) return json(r, 400, { message: 'only the owner of this shared log can delete it' }); let n = 0; for (const k of Object.keys(DB.days)) if (DB.days[k].vault_id === body.p_vault) { delete DB.days[k]; n++; } for (const k of Object.keys(DB.settings)) if (DB.settings[k].vault_id === body.p_vault) delete DB.settings[k]; return json(r, 200, n); }
   if (path === '/rest/v1/rpc/my_vaults') return json(r, 200, DB.members.filter(m => m.user_id === me).map(m => { const v = DB.vaults[m.vault_id]; return { id: v.id, name: v.name, salt: v.salt, check_blob: v.check_blob, join_code: m.role === 'owner' ? v.join_code : null, role: m.role }; }));
   if (path === '/rest/v1/rpc/create_vault') { const v = { id: uid(), name: body.p_name, salt: body.p_salt, check_blob: body.p_check, join_code: crypto.randomBytes(6).toString('hex'), created_by: me }; DB.vaults[v.id] = v; DB.members.push({ vault_id: v.id, user_id: me, role: 'owner' }); return json(r, 200, [{ id: v.id, join_code: v.join_code }]); }
   if (path === '/rest/v1/rpc/join_vault') { const v = Object.values(DB.vaults).find(x => x.join_code === body.p_code); if (!v) return json(r, 400, { message: 'no shared log has that code' }); if (!isMember(v.id)) DB.members.push({ vault_id: v.id, user_id: me, role: 'editor' }); return json(r, 200, v.id); }
@@ -117,6 +118,16 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   console.log('invitee password stored on mock:', inv.pw, '| toast:', await D.$eval('.toast', e => e.innerText).catch(() => 'none'));
   await settingsTab(D); console.log('invitee card:', ((await cardText(D)).match(/Signed in as [^|]*/) || [(await cardText(D)).slice(0, 120)])[0]);
   console.log('local storage has account password or token in A?', await A.evaluate(() => { const d = localStorage.getItem('behavior_log_device_v1'); return { device: Object.keys(JSON.parse(d)), accountPw: Object.values(localStorage).join('').includes('account-pass') }; }));
+  // Owner wipes the shared log: editor B has no button; A needs the code; server rows go; A keeps or clears local copy
+  await settingsTab(B); console.log('B (editor) sees delete button?', await B.evaluate(() => [...document.querySelectorAll('button')].some(b => b.textContent.startsWith('Delete shared log'))));
+  await settingsTab(A); const daysBefore = Object.keys(DB.days).length;
+  await clickText(A, 'button', 'Delete shared log'); await sleep(300);
+  console.log('wipe dialog:', await A.$eval('.modal', e => e.innerText.slice(0, 90).replace(/\n/g, ' | ')), '| delete enabled before code:', await A.$eval('.modal .btn.danger', b => !b.disabled));
+  await A.type('.modal input[aria-label="Delete code"]', '1234'); await sleep(100); console.log('enabled with wrong code:', await A.$eval('.modal .btn.danger', b => !b.disabled));
+  await A.click('.modal input[aria-label="Delete code"]', { clickCount: 3 }); await A.type('.modal input[aria-label="Delete code"]', '3865'); await sleep(100); console.log('enabled with right code:', await A.$eval('.modal .btn.danger', b => !b.disabled));
+  await A.click('.modal .btn.danger'); await sleep(1500);
+  console.log('server days before/after wipe:', daysBefore, '/', Object.keys(DB.days).length, '| settings rows:', Object.keys(DB.settings).length, '| toast:', await A.$eval('.toast', e => e.innerText).catch(() => 'none'));
+  console.log('A local copy erased too (dialog auto-accepted), sample banner back:', await A.evaluate(() => !!document.querySelector('.banner')));
   console.log('errors A/B/C:', A.errs, B.errs, C.errs);
   await b.close();
 })().catch(e => { console.log('FAIL', e); process.exit(1); });

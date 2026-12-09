@@ -401,10 +401,11 @@ function CompareCard({ settings, notes, toast }) {
 }
 
 // ── Shared storage card (Supabase): account, shared log, status
-function SharedStorageCard({ shared, password, toast }) {
+function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal }) {
+  const [wiping, setWiping] = useState(false);
   const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [name, setName] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false);
   const st = shared.state;
-  const go = async (fn, okMsg) => { setBusy(true); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); } catch (e) { toast(e.message); } finally { setBusy(false); } };
+  const go = async (fn, okMsg) => { setBusy(true); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); return true; } catch (e) { toast(e.message); return false; } finally { setBusy(false); } };
   const body = () => {
     if (shared.kind === 'local') return h('p', { className: 'muted', style: { margin: 0 } }, 'This build keeps data in this browser only. A shared build needs a config.json with the Supabase project URL and anon key (see tracker-app/README.md), then everyone opens the same web page.');
     if (!password) return h('p', { className: 'muted', style: { margin: 0 } }, 'Set a password first (Data & privacy above). Everyone on the shared log uses that same password; it encrypts every note before upload, and the server never sees it.');
@@ -442,7 +443,15 @@ function SharedStorageCard({ shared, password, toast }) {
       h('div', { className: 'row' },
         h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.run(), 'Synced') }, 'Sync now'),
         h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.chooseVault(null)) }, 'Switch shared log'),
-        h('button', { className: 'btn link', disabled: busy, onClick: () => go(() => shared.signOut(), 'Signed out on this device') }, 'Sign out')));
+        h('button', { className: 'btn link', disabled: busy, onClick: () => go(() => shared.signOut(), 'Signed out on this device') }, 'Sign out')),
+      st.vault.role === 'owner' && h('div', { style: { marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' } },
+        h('button', { className: 'btn danger', disabled: busy, onClick: () => setWiping(true) }, 'Delete shared log…'),
+        h('span', { className: 'muted', style: { marginLeft: 8 } }, 'Removes every note on the server for everyone. "Erase all data" above only clears this browser.')),
+      wiping && h(WipeDialog, { name: st.vault.name, onExport, onCancel: () => setWiping(false), onConfirm: async () => {
+        setWiping(false);
+        const ok = await go(() => shared.wipe(), n => 'Shared log deleted on the server (' + n + ' day(s) removed)');
+        if (ok && confirm('Also erase the copy in this browser?\n\nIf you keep it, the next sync uploads it again and the shared log fills back up from this device.')) onEraseLocal();
+      } }));
   };
   return h(Card, { title: 'Shared storage', right: shared.kind === 'local' ? h(Badge, null, 'Not in this build') : h(Badge, { kind: st.status === 'ready' ? (st.error ? 'bad' : 'ok') : '' }, st.status === 'ready' ? (st.error ? 'Problem' : 'On') : 'Off') },
     h('p', { className: 'muted', style: { marginTop: 0 } }, 'Lets several people log from different computers. Everything is encrypted in the browser with the shared password before it is uploaded; the hosting company only ever stores ciphertext. This browser stays the offline copy. Newest edit of a day wins.'),
@@ -468,7 +477,7 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
       h('div', { className: 'row', style: { marginTop: 10 } },
         h('button', { className: 'btn', onClick: onReset }, 'Reload sample data'),
         h('button', { className: 'btn danger', onClick: onErase }, 'Erase all data'))),
-    h(SharedStorageCard, { shared, password, toast }),
+    h(SharedStorageCard, { shared, password, toast, onExport, onEraseLocal: () => onErase(true) }),
     h(Card, { title: 'Student' }, h('div', { className: 'row', style: { gap: 16, alignItems: 'flex-end' } }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240)),
       h('label', { className: 'field' }, 'Target bedtime (charts show minutes early or late against it)', h('input', { type: 'time', value: settings.targetBedtime || '19:30', onChange: e => Security.isTime(e.target.value) && upd({ targetBedtime: e.target.value }) })))),
     h(Card, { title: 'Note scoring engines', right: h(Badge, { kind: 'ok' }, notes.length + ' notes scored · no key needed') },
@@ -558,6 +567,22 @@ function ImportDialog({ fileName, days, onMerge, onReplace, onCancel }) {
       h('button', { className: 'btn danger', onClick: onReplace }, 'Replace everything'),
       h('button', { className: 'btn', onClick: onCancel }, 'Cancel')),
     h('p', { className: 'muted', style: { marginBottom: 0 } }, 'Merge keeps every day you already have; where both have the same day, the newer edit wins. Settings come from the file only when newer. Replace discards what is here first.')));
+}
+
+// Strong-warning dialog before wiping a shared log: a 4-digit code typed by hand, an export reminder, and the button stays disabled until the code matches.
+function WipeDialog({ name, onExport, onCancel, onConfirm }) {
+  const [code, setCode] = useState('');
+  return h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, onClick: e => e.target === e.currentTarget && onCancel() },
+    h('div', { className: 'card', style: { borderColor: 'var(--bad)' } },
+      h('h2', { style: { color: 'var(--bad)' } }, 'Delete the shared log "' + name + '"?'),
+      h('p', { style: { color: 'var(--bad)', fontWeight: 600, marginTop: 0 } }, 'This cannot be undone. Every note, every day and the shared settings are deleted on the server for everyone on this log, teachers and parents included.'),
+      h('p', { className: 'muted' }, 'Export a copy first. The file can be imported again later with Merge.'),
+      h('div', { className: 'row', style: { marginBottom: 10 } }, h('button', { className: 'btn', onClick: onExport }, 'Export file now')),
+      h('label', { className: 'field' }, 'Type the 4-digit delete code to continue',
+        h('input', { inputMode: 'numeric', autoComplete: 'off', maxLength: 4, value: code, 'aria-label': 'Delete code', onChange: e => setCode(e.target.value.replace(/\D/g, '').slice(0, 4)) })),
+      h('div', { className: 'row', style: { marginTop: 12 } },
+        h('button', { className: 'btn danger', disabled: code !== WIPE_CODE, onClick: onConfirm }, 'Delete for everyone'),
+        h('button', { className: 'btn', onClick: onCancel }, 'Cancel'))));
 }
 
 function PasswordDialog({ title, confirmNew, error, onSubmit, onCancel }) {

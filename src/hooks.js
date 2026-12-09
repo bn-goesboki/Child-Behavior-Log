@@ -148,6 +148,7 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
     chooseVault: wrap(async v => { a.useVault(v); }),
     listVaults: async () => { const vaults = await a.vaults(); setState(s => ({ ...s, vaults })); return vaults; },
     listMembers: async () => { const members = await a.members(); setState(s => ({ ...s, members })); return members; },
+    wipe: async () => { const n = await a.wipe(); since.current = null; synced.current = {}; setState(s => ({ ...s, last: null })); return n; },
     setAccountPassword: async pw => { await a.setAccountPassword(pw); setState(s => ({ ...s, link: null })); run(); },
     dismissLink: () => setState(s => ({ ...s, link: null })) };
 }
