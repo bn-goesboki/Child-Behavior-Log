@@ -93,7 +93,8 @@ function PrintSummary({ settings, notes, review, preview, onClose }) {
 function StatusBar({ status }) {
   const { engine, shared, password, saveState, onSignIn } = status;
   const eng = engine.state === 'ok' ? ['ok', 'Online engine OK'] : engine.state === 'limited' ? ['warn', 'Online engine rate limited'] : engine.state === 'error' ? ['bad', 'Online engine failed'] : engine.state === 'untested' ? ['warn', 'Online engine untested'] : ['', 'Offline scoring'];
-  const sh = shared.status === 'ready' ? (shared.error ? ['bad', 'Shared: problem'] : shared.last ? ['ok', 'Shared: synced ' + shared.last.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })] : ['warn', 'Shared: syncing…']) : shared.status === 'unavailable' ? ['', 'This browser only'] : ['warn', 'Shared: signed out'];
+  const nbad = Array.isArray(shared.bad) ? shared.bad.length : 0;
+  const sh = shared.status === 'ready' ? (shared.error ? ['bad', 'Shared: problem'] : nbad ? ['warn', 'Shared: ' + nbad + ' unreadable, see Settings'] : shared.last ? ['ok', 'Shared: synced ' + shared.last.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })] : ['warn', 'Shared: syncing…']) : shared.status === 'unavailable' ? ['', 'This browser only'] : ['warn', 'Shared: signed out'];
   return h('div', { className: 'card row statusbar', role: 'status', 'aria-label': 'Status', style: { padding: '8px 12px', gap: 8 } },
     h(Badge, { kind: eng[0], title: engine.msg || 'The three built-in engines score every note; no key needed' }, eng[1]),
     engine.msg && h('span', { className: 'muted', style: { fontSize: 12 } }, engine.msg),
@@ -403,7 +404,7 @@ function CompareCard({ settings, notes, toast }) {
 }
 
 // ── Shared storage card (Supabase): account, shared log, status
-function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, onPassword }) {
+function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, onPassword, localDays = [] }) {
   const [wiping, setWiping] = useState(false);
   const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [name, setName] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false);
   const st = shared.state;
@@ -439,7 +440,15 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
         h('span', null, 'Shared log'), h('strong', null, st.vault.name + (st.vault.role === 'owner' ? ' (you own it)' : '')),
         h('span', null, 'Signed in as'), h('span', null, st.user.email),
         st.vault.join_code && h('span', null, 'Join code'), st.vault.join_code && h('code', null, st.vault.join_code),
-        h('span', null, 'Last sync'), h('span', null, st.error ? h(Badge, { kind: 'bad' }, st.error) : st.last ? st.last.toLocaleString() + (st.bad ? ' · ' + st.bad + ' day(s) could not be decrypted' : '') : 'Not yet')),
+        h('span', null, 'Last sync'), h('span', null, st.error ? h(Badge, { kind: 'bad' }, st.error) : st.last ? st.last.toLocaleString() : 'Not yet')),
+      Array.isArray(st.bad) && st.bad.length > 0 && (() => {
+        const days = st.bad.filter(x => x !== 'settings'), haveLocal = days.filter(ds => localDays.includes(ds)), missing = days.filter(ds => !localDays.includes(ds));
+        return h('div', { style: { border: '1px solid var(--warn)', borderRadius: 8, padding: 10, margin: '8px 0' } },
+          h('p', { style: { color: 'var(--warn)', fontWeight: 600, margin: '0 0 4px' } }, 'Could not be read with the current data password: ' + (days.length ? days.map(ds => fmtDate(ds)).join(', ') : '') + (st.bad.includes('settings') ? (days.length ? ' and ' : '') + 'the shared settings' : '') + '.'),
+          h('p', { className: 'muted', style: { marginTop: 0 } }, 'They were saved by a device whose data password differs from yours. Either change your password under Data & privacy to the one that device used, or overwrite the shared copies from this device.' + (missing.length ? ' This device has no copy of ' + missing.map(ds => fmtDate(ds)).join(', ') + '; a device that has them can overwrite from there.' : '')),
+          h('div', { className: 'row' },
+            (haveLocal.length > 0 || st.bad.includes('settings')) && h('button', { className: 'btn', disabled: busy, onClick: () => { shared.overwriteDays(st.bad); toast('Uploading ' + (haveLocal.length ? haveLocal.length + ' day(s)' : '') + (st.bad.includes('settings') ? (haveLocal.length ? ' and ' : '') + 'settings' : '') + ' from this device at the next sync'); setTimeout(() => go(() => shared.run()), 3500); } }, 'Overwrite from this device' + (haveLocal.length ? ' (' + haveLocal.length + ' day' + (haveLocal.length > 1 ? 's' : '') + ')' : '')),
+            h('button', { className: 'btn link', onClick: () => onPassword('change') }, 'Change my data password'))); })(),
       st.vault.join_code && h('p', { className: 'muted' }, 'Give the join code and the data password to each teacher or parent. Keep both private: together they open the log.'),
       h('div', { style: { marginTop: 8 } }, h('div', { className: 'row' }, h('strong', null, 'People on this log'), h('button', { className: 'btn sm', disabled: busy, onClick: () => go(() => shared.listMembers()) }, st.members ? 'Refresh' : 'Show')),
         (() => { const list = st.members && st.members.length ? st.members : [{ email: st.user.email, role: st.vault.role, joined_at: null }];
@@ -464,7 +473,7 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
     body());
 }
 
-function SettingsView({ settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes, toast, shared, engineStatus }) {
+function SettingsView({ settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes, toast, shared, engineStatus, entries }) {
   const fileRef = useRef(null);
   const upd = patch => setSettings({ ...settings, ...patch, _u: new Date().toISOString() });
   const [newAct, setNewAct] = useState('');
@@ -483,7 +492,7 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
       h('div', { className: 'row', style: { marginTop: 10 } },
         h('button', { className: 'btn', onClick: onReset }, 'Reload sample data'),
         h('button', { className: 'btn danger', onClick: onErase }, 'Erase all data'))),
-    h(SharedStorageCard, { shared, password, toast, onExport, onEraseLocal: () => onErase(true), onPassword }),
+    h(SharedStorageCard, { shared, password, toast, onExport, onEraseLocal: () => onErase(true), onPassword, localDays: Object.keys(entries || {}) }),
     h(Card, { title: 'Student' }, h('div', { className: 'row', style: { gap: 16, alignItems: 'flex-end' } }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240)),
       h('label', { className: 'field' }, 'Target bedtime (charts show minutes early or late against it)', h('input', { type: 'time', value: settings.targetBedtime || '19:30', onChange: e => Security.isTime(e.target.value) && upd({ targetBedtime: e.target.value }) })))),
     h(Card, { title: 'Note scoring engines', right: h(Badge, { kind: 'ok' }, notes.length + ' notes scored · no key needed') },

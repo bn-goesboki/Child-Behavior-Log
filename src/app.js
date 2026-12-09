@@ -89,12 +89,15 @@ function App() {
       const apply = raw => {
         const s = Security.validateSettings(raw.settings), days = Security.validateEntries(raw.entries, s), n = Object.keys(days).length;
         const keys = { apiKey: settings.apiKey, geminiKey: settings.geminiKey, onlineVerified: settings.onlineVerified };
-        const replace = () => { adopt({ entries: days, settings: { ...raw.settings, ...keys } }, false); setImporting(null); toast('Replaced with ' + n + ' days from the file'); };
+        // An import is a deliberate restore: the file's settings win over this device and over the shared log (stamped now so they sync out),
+        // and with Replace every day from the file is stamped now too, so it overwrites the shared copy instead of losing to it.
+        const now = new Date().toISOString();
+        const fileSettings = { ...raw.settings, ...keys, _u: now };
+        const replace = () => { adopt({ entries: Object.fromEntries(Object.entries(days).map(([ds, e]) => [ds, { ...e, _u: now }])), settings: fileSettings }, false); setImporting(null); toast('Replaced with ' + n + ' days and the settings from the file'); };
         const merge = () => {
           const m = Sync.mergeDays(isSample ? {} : entries, Object.entries(days).map(([ds, entry]) => ({ ds, _u: entry._u, entry })));
-          const newer = Sync.t(s._u) > Sync.t(settings._u);
-          adopt({ entries: m.entries, settings: newer ? { ...raw.settings, ...keys } : settings }, false); setImporting(null);
-          toast('Merged: ' + n + ' days from the file, ' + Object.keys(m.entries).length + ' days now' + (newer ? ', settings taken from the file' : ''));
+          adopt({ entries: m.entries, settings: fileSettings }, false); setImporting(null);
+          toast('Merged: ' + n + ' days from the file, ' + Object.keys(m.entries).length + ' days now, settings taken from the file');
         };
         setImporting({ fileName: file.name, days: n, onMerge: merge, onReplace: () => { if (confirm('Replace everything in this browser with the file? Export first if unsure.')) replace(); }, onCancel: () => setImporting(null) });
       };
@@ -131,7 +134,7 @@ function App() {
       view === 'iep' && !preview && h(IEPView, { status, review, uncat: notes.filter(n => isUncategorized(scored[n.ds + '|' + n.key])).length, openDay, openReview, onPreview: () => { setPreview(true); window.scrollTo(0, 0); } }),
       !preview && view === 'insights' && h(InsightsView, { insights, status }),
       !preview && view === 'charts' && h(ChartsView, { rows, settings }),
-      !preview && view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared, engineStatus }),
+      !preview && view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared, engineStatus, entries }),
       !preview && view === 'research' && h(ResearchView, null),
       h(PrintSummary, { settings, notes, review, preview, onClose: () => setPreview(false) }),
       h('p', { className: 'muted', style: { textAlign: 'center', marginTop: 24 } }, APP_NAME + ' v' + APP_VERSION + (shared.state.status === 'ready' ? ' · shared log, encrypted before upload' : ' · data stays in this browser'))),

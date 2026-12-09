@@ -2,7 +2,7 @@
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.7.4';
+const APP_VERSION = '0.7.5';
 const WIPE_CODE = '3865';   // asked for before deleting a shared log. A speed bump only: this file is public. The database allows the wipe only for the log's owner.
 const ICON_DATA = /*__ICON__*/''/*__END_ICON__*/;   // data URL of the app icon, filled in by build.py
 const APP_NAME = 'Behavior Log';

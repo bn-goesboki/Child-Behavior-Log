@@ -120,7 +120,7 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
         if (pushSettings) synced.current.__settings = curSettings._u;
       }
       if (r.newest) since.current = r.newest;
-      setState(s => ({ ...s, last: new Date(), error: null, bad: r.bad.length }));
+      setState(s => ({ ...s, last: new Date(), error: null, bad: r.bad }));
     } catch (e) { if (e.auth) refresh({ error: e.message, expired: true }); else setState(s => ({ ...s, error: e.message })); }
     finally { busy.current = false; }
   }, [phase]);
@@ -148,6 +148,15 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
     chooseVault: wrap(async v => { a.useVault(v); }),
     listVaults: async () => { const vaults = await a.vaults(); setState(s => ({ ...s, vaults })); return vaults; },
     listMembers: async () => { const members = await a.members(); setState(s => ({ ...s, members })); return members; },
+    // Re-upload days (and/or settings) from this device under the current password: stamps them as edited now, so the next sync pushes them over the unreadable copies
+    overwriteDays: list => {
+      const now = new Date().toISOString(), { entries, settings } = ref.current; let n = 0;
+      const ds = list.filter(x => x !== 'settings' && entries[x]);
+      if (ds.length) { setEntries(prev => { const next = { ...prev }; ds.forEach(x => { if (next[x]) { next[x] = { ...next[x], _u: now }; n++; } }); return next; }); }
+      if (list.includes('settings')) setSettings({ ...settings, _u: now });
+      since.current = null;   // read the server again after the push so the list refreshes
+      return ds.length;
+    },
     wipe: async () => { const n = await a.wipe(); since.current = null; synced.current = {}; setState(s => ({ ...s, last: null })); return n; },
     setAccountPassword: async pw => { await a.setAccountPassword(pw); setState(s => ({ ...s, link: null })); run(); },
     dismissLink: () => setState(s => ({ ...s, link: null })) };

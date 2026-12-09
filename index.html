@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Behavior Log</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-Whe+5BDrRa6mvYpnRTznvSUklJkr5DcLsjUTXIi/QlQ=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-iPYMh0gGDwN499m6COZZgAt/xuvaq5tGHP2XIAh+nDY=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2563eb">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -116,7 +116,7 @@ const CONFIG = Object.freeze({"supabaseUrl": "https://bsnziqdxrsbondxgqckg.supab
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.7.4';
+const APP_VERSION = '0.7.5';
 const WIPE_CODE = '3865';   // asked for before deleting a shared log. A speed bump only: this file is public. The database allows the wipe only for the log's owner.
 const ICON_DATA = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E";   // data URL of the app icon, filled in by build.py
 const APP_NAME = 'Behavior Log';
@@ -9851,7 +9851,8 @@ function PrintSummary({ settings, notes, review, preview, onClose }) {
 function StatusBar({ status }) {
   const { engine, shared, password, saveState, onSignIn } = status;
   const eng = engine.state === 'ok' ? ['ok', 'Online engine OK'] : engine.state === 'limited' ? ['warn', 'Online engine rate limited'] : engine.state === 'error' ? ['bad', 'Online engine failed'] : engine.state === 'untested' ? ['warn', 'Online engine untested'] : ['', 'Offline scoring'];
-  const sh = shared.status === 'ready' ? (shared.error ? ['bad', 'Shared: problem'] : shared.last ? ['ok', 'Shared: synced ' + shared.last.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })] : ['warn', 'Shared: syncing…']) : shared.status === 'unavailable' ? ['', 'This browser only'] : ['warn', 'Shared: signed out'];
+  const nbad = Array.isArray(shared.bad) ? shared.bad.length : 0;
+  const sh = shared.status === 'ready' ? (shared.error ? ['bad', 'Shared: problem'] : nbad ? ['warn', 'Shared: ' + nbad + ' unreadable, see Settings'] : shared.last ? ['ok', 'Shared: synced ' + shared.last.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })] : ['warn', 'Shared: syncing…']) : shared.status === 'unavailable' ? ['', 'This browser only'] : ['warn', 'Shared: signed out'];
   return h('div', { className: 'card row statusbar', role: 'status', 'aria-label': 'Status', style: { padding: '8px 12px', gap: 8 } },
     h(Badge, { kind: eng[0], title: engine.msg || 'The three built-in engines score every note; no key needed' }, eng[1]),
     engine.msg && h('span', { className: 'muted', style: { fontSize: 12 } }, engine.msg),
@@ -10161,7 +10162,7 @@ function CompareCard({ settings, notes, toast }) {
 }
 
 // ── Shared storage card (Supabase): account, shared log, status
-function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, onPassword }) {
+function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, onPassword, localDays = [] }) {
   const [wiping, setWiping] = useState(false);
   const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [name, setName] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false);
   const st = shared.state;
@@ -10197,7 +10198,15 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
         h('span', null, 'Shared log'), h('strong', null, st.vault.name + (st.vault.role === 'owner' ? ' (you own it)' : '')),
         h('span', null, 'Signed in as'), h('span', null, st.user.email),
         st.vault.join_code && h('span', null, 'Join code'), st.vault.join_code && h('code', null, st.vault.join_code),
-        h('span', null, 'Last sync'), h('span', null, st.error ? h(Badge, { kind: 'bad' }, st.error) : st.last ? st.last.toLocaleString() + (st.bad ? ' · ' + st.bad + ' day(s) could not be decrypted' : '') : 'Not yet')),
+        h('span', null, 'Last sync'), h('span', null, st.error ? h(Badge, { kind: 'bad' }, st.error) : st.last ? st.last.toLocaleString() : 'Not yet')),
+      Array.isArray(st.bad) && st.bad.length > 0 && (() => {
+        const days = st.bad.filter(x => x !== 'settings'), haveLocal = days.filter(ds => localDays.includes(ds)), missing = days.filter(ds => !localDays.includes(ds));
+        return h('div', { style: { border: '1px solid var(--warn)', borderRadius: 8, padding: 10, margin: '8px 0' } },
+          h('p', { style: { color: 'var(--warn)', fontWeight: 600, margin: '0 0 4px' } }, 'Could not be read with the current data password: ' + (days.length ? days.map(ds => fmtDate(ds)).join(', ') : '') + (st.bad.includes('settings') ? (days.length ? ' and ' : '') + 'the shared settings' : '') + '.'),
+          h('p', { className: 'muted', style: { marginTop: 0 } }, 'They were saved by a device whose data password differs from yours. Either change your password under Data & privacy to the one that device used, or overwrite the shared copies from this device.' + (missing.length ? ' This device has no copy of ' + missing.map(ds => fmtDate(ds)).join(', ') + '; a device that has them can overwrite from there.' : '')),
+          h('div', { className: 'row' },
+            (haveLocal.length > 0 || st.bad.includes('settings')) && h('button', { className: 'btn', disabled: busy, onClick: () => { shared.overwriteDays(st.bad); toast('Uploading ' + (haveLocal.length ? haveLocal.length + ' day(s)' : '') + (st.bad.includes('settings') ? (haveLocal.length ? ' and ' : '') + 'settings' : '') + ' from this device at the next sync'); setTimeout(() => go(() => shared.run()), 3500); } }, 'Overwrite from this device' + (haveLocal.length ? ' (' + haveLocal.length + ' day' + (haveLocal.length > 1 ? 's' : '') + ')' : '')),
+            h('button', { className: 'btn link', onClick: () => onPassword('change') }, 'Change my data password'))); })(),
       st.vault.join_code && h('p', { className: 'muted' }, 'Give the join code and the data password to each teacher or parent. Keep both private: together they open the log.'),
       h('div', { style: { marginTop: 8 } }, h('div', { className: 'row' }, h('strong', null, 'People on this log'), h('button', { className: 'btn sm', disabled: busy, onClick: () => go(() => shared.listMembers()) }, st.members ? 'Refresh' : 'Show')),
         (() => { const list = st.members && st.members.length ? st.members : [{ email: st.user.email, role: st.vault.role, joined_at: null }];
@@ -10222,7 +10231,7 @@ function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, on
     body());
 }
 
-function SettingsView({ settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes, toast, shared, engineStatus }) {
+function SettingsView({ settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes, toast, shared, engineStatus, entries }) {
   const fileRef = useRef(null);
   const upd = patch => setSettings({ ...settings, ...patch, _u: new Date().toISOString() });
   const [newAct, setNewAct] = useState('');
@@ -10241,7 +10250,7 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
       h('div', { className: 'row', style: { marginTop: 10 } },
         h('button', { className: 'btn', onClick: onReset }, 'Reload sample data'),
         h('button', { className: 'btn danger', onClick: onErase }, 'Erase all data'))),
-    h(SharedStorageCard, { shared, password, toast, onExport, onEraseLocal: () => onErase(true), onPassword }),
+    h(SharedStorageCard, { shared, password, toast, onExport, onEraseLocal: () => onErase(true), onPassword, localDays: Object.keys(entries || {}) }),
     h(Card, { title: 'Student' }, h('div', { className: 'row', style: { gap: 16, alignItems: 'flex-end' } }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240)),
       h('label', { className: 'field' }, 'Target bedtime (charts show minutes early or late against it)', h('input', { type: 'time', value: settings.targetBedtime || '19:30', onChange: e => Security.isTime(e.target.value) && upd({ targetBedtime: e.target.value }) })))),
     h(Card, { title: 'Note scoring engines', right: h(Badge, { kind: 'ok' }, notes.length + ' notes scored · no key needed') },
@@ -10490,7 +10499,7 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
         if (pushSettings) synced.current.__settings = curSettings._u;
       }
       if (r.newest) since.current = r.newest;
-      setState(s => ({ ...s, last: new Date(), error: null, bad: r.bad.length }));
+      setState(s => ({ ...s, last: new Date(), error: null, bad: r.bad }));
     } catch (e) { if (e.auth) refresh({ error: e.message, expired: true }); else setState(s => ({ ...s, error: e.message })); }
     finally { busy.current = false; }
   }, [phase]);
@@ -10518,6 +10527,15 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
     chooseVault: wrap(async v => { a.useVault(v); }),
     listVaults: async () => { const vaults = await a.vaults(); setState(s => ({ ...s, vaults })); return vaults; },
     listMembers: async () => { const members = await a.members(); setState(s => ({ ...s, members })); return members; },
+    // Re-upload days (and/or settings) from this device under the current password: stamps them as edited now, so the next sync pushes them over the unreadable copies
+    overwriteDays: list => {
+      const now = new Date().toISOString(), { entries, settings } = ref.current; let n = 0;
+      const ds = list.filter(x => x !== 'settings' && entries[x]);
+      if (ds.length) { setEntries(prev => { const next = { ...prev }; ds.forEach(x => { if (next[x]) { next[x] = { ...next[x], _u: now }; n++; } }); return next; }); }
+      if (list.includes('settings')) setSettings({ ...settings, _u: now });
+      since.current = null;   // read the server again after the push so the list refreshes
+      return ds.length;
+    },
     wipe: async () => { const n = await a.wipe(); since.current = null; synced.current = {}; setState(s => ({ ...s, last: null })); return n; },
     setAccountPassword: async pw => { await a.setAccountPassword(pw); setState(s => ({ ...s, link: null })); run(); },
     dismissLink: () => setState(s => ({ ...s, link: null })) };
@@ -10616,12 +10634,15 @@ function App() {
       const apply = raw => {
         const s = Security.validateSettings(raw.settings), days = Security.validateEntries(raw.entries, s), n = Object.keys(days).length;
         const keys = { apiKey: settings.apiKey, geminiKey: settings.geminiKey, onlineVerified: settings.onlineVerified };
-        const replace = () => { adopt({ entries: days, settings: { ...raw.settings, ...keys } }, false); setImporting(null); toast('Replaced with ' + n + ' days from the file'); };
+        // An import is a deliberate restore: the file's settings win over this device and over the shared log (stamped now so they sync out),
+        // and with Replace every day from the file is stamped now too, so it overwrites the shared copy instead of losing to it.
+        const now = new Date().toISOString();
+        const fileSettings = { ...raw.settings, ...keys, _u: now };
+        const replace = () => { adopt({ entries: Object.fromEntries(Object.entries(days).map(([ds, e]) => [ds, { ...e, _u: now }])), settings: fileSettings }, false); setImporting(null); toast('Replaced with ' + n + ' days and the settings from the file'); };
         const merge = () => {
           const m = Sync.mergeDays(isSample ? {} : entries, Object.entries(days).map(([ds, entry]) => ({ ds, _u: entry._u, entry })));
-          const newer = Sync.t(s._u) > Sync.t(settings._u);
-          adopt({ entries: m.entries, settings: newer ? { ...raw.settings, ...keys } : settings }, false); setImporting(null);
-          toast('Merged: ' + n + ' days from the file, ' + Object.keys(m.entries).length + ' days now' + (newer ? ', settings taken from the file' : ''));
+          adopt({ entries: m.entries, settings: fileSettings }, false); setImporting(null);
+          toast('Merged: ' + n + ' days from the file, ' + Object.keys(m.entries).length + ' days now, settings taken from the file');
         };
         setImporting({ fileName: file.name, days: n, onMerge: merge, onReplace: () => { if (confirm('Replace everything in this browser with the file? Export first if unsure.')) replace(); }, onCancel: () => setImporting(null) });
       };
@@ -10658,7 +10679,7 @@ function App() {
       view === 'iep' && !preview && h(IEPView, { status, review, uncat: notes.filter(n => isUncategorized(scored[n.ds + '|' + n.key])).length, openDay, openReview, onPreview: () => { setPreview(true); window.scrollTo(0, 0); } }),
       !preview && view === 'insights' && h(InsightsView, { insights, status }),
       !preview && view === 'charts' && h(ChartsView, { rows, settings }),
-      !preview && view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared, engineStatus }),
+      !preview && view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared, engineStatus, entries }),
       !preview && view === 'research' && h(ResearchView, null),
       h(PrintSummary, { settings, notes, review, preview, onClose: () => setPreview(false) }),
       h('p', { className: 'muted', style: { textAlign: 'center', marginTop: 24 } }, APP_NAME + ' v' + APP_VERSION + (shared.state.status === 'ready' ? ' · shared log, encrypted before upload' : ' · data stays in this browser'))),

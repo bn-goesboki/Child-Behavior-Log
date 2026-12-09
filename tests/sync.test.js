@@ -130,6 +130,13 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   console.log('A back in:', (await cardText(A)).match(/Signed in as [^|]*/)[0], '| server has signed-out note:', Object.values(DB.days).length);
   await B.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2500); await clickText(B, '.tabs button', 'School'); await setDate(B, aDate); await sleep(300);
   console.log('B sees note written while A was signed out:', await B.$eval('#b-lunch', e => e.value));
+  // A day saved under another password: shows the date, offers overwrite from this device, B gets the readable copy back
+  const badRow = Object.values(DB.days).find(x => x.ds === '2026-12-08'); const goodBlob = badRow.blob; badRow.blob = { ...goodBlob, data: 'AAAA' + String(goodBlob.data).slice(4) }; badRow.updated_at = new Date().toISOString();
+  await clickText(A, '.tabs button', 'School'); await A.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2000);
+  console.log('A status bar unreadable:', (await A.$eval('.statusbar', e => e.innerText)).includes('unreadable'));
+  await settingsTab(A); console.log('A notice:', ((await cardText(A)).match(/Could not be read[^|]*/) || ['none'])[0]);
+  await clickText(A, 'button', 'Overwrite from this device'); await sleep(6000);
+  console.log('server row readable again:', Object.values(DB.days).find(x => x.ds === '2026-12-08').blob.data !== 'AAAA' + String(goodBlob.data).slice(4), '| notice gone:', !(await cardText(A)).includes('Could not be read'));
   // Owner wipes the shared log: editor B has no button; A needs the code; server rows go; A keeps or clears local copy
   await settingsTab(B); console.log('B (editor) sees delete button?', await B.evaluate(() => [...document.querySelectorAll('button')].some(b => b.textContent.startsWith('Delete shared log'))));
   await settingsTab(A); const daysBefore = Object.keys(DB.days).length;
