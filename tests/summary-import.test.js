@@ -10,7 +10,7 @@ const clickText = (p, sel, text) => p.evaluate((sel, text) => { const b = [...do
   p.on('request', r => { const u = r.url(); if (u.startsWith('https://unpkg.com/')) { const f = MAP[u.slice(18)]; return f ? r.respond({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/javascript', body: fs.readFileSync(f) }) : r.abort(); } if (!u.startsWith('file:')) return r.abort(); r.continue(); });
   p.on('dialog', d => d.accept());
   await p.goto('file://' + process.argv[2]); await sleep(1200);
-  await clickText(p, '.tabs button', 'IEP goals'); await sleep(300); await clickText(p, 'button', 'One-page summary'); await sleep(600);
+  await clickText(p, '.tabs button', 'Goals'); await sleep(300); await clickText(p, 'button', 'One-page summary'); await sleep(600);
   await p.screenshot({ path: '/tmp/shots/v6-summary.png', fullPage: true });
   console.log('preview text:', await p.$eval('.print-only', e => e.innerText.replace(/\n/g, ' | ').slice(0, 900)));
   console.log('tables:', await p.$$eval('.print-only table', t => t.length), 'bars:', await p.$$eval('.ps-bar', t => t.length), 'other views hidden:', !(await p.$('.statusbar')));

@@ -18,7 +18,7 @@ function CodeChips({ r, onReview }) {
     gs.map(([g, c]) => { const sv = severityOf(c.severity); return h(Badge, { key: g, kind: sv.kind, className: r.human ? 'human' : '', title: (c.prompts === null ? 'Prompts not stated' : c.prompts + ' prompt(s)') + ' · tone ' + fmtTone(r.score) },
       (c.severity === 0 ? '✓ ' : '✕ ') + goalLabel(g) + (c.severity ? ' · ' + sv.label.toLowerCase() : '') + (c.prompts ? ' · ' + c.prompts + 'p' : '')); }),
     r.review && h('button', { className: 'badge warn', style: { border: 0, cursor: 'pointer' }, onClick: onReview, title: r.why }, 'Needs review'),
-    !gs.length && (() => { const st = Scorer.sentiment(r.score); return h(Badge, { kind: st.kind, title: 'Overall tone of the words, no IEP goal named yet' + (r.review ? ' · counted as uncategorized until reviewed' : '') }, st.label); })(),
+    !gs.length && (() => { const st = Scorer.sentiment(r.score); return h(Badge, { kind: st.kind, title: 'Overall tone of the words, no goal area named yet' + (r.review ? ' · counted as uncategorized until reviewed' : '') }, st.label); })(),
     r.human && h(Badge, { kind: 'info', title: 'A person confirmed this' }, 'Confirmed'),
     h('span', { className: 'muted', title: 'Reconciled tone of the note, −1 to +1' }, fmtTone(r.score)));
 }
@@ -67,32 +67,26 @@ function HistoryLine({ e }) {
     h('table', null, h('tbody', null, hist.slice().reverse().map((x, i) => h('tr', { key: i }, h('td', { style: { whiteSpace: 'nowrap' } }, new Date(x.at).toLocaleString()), h('td', null, x.by), h('td', { className: 'muted' }, x.f.join(', ')))))));
 }
 
-// ── Printable one-page summary: school and home side by side, problem / no problem per block, streaks, trend bars, pattern lines
-function PrintSummary({ settings, notes, insights, review, preview, onClose }) {
+// ── Printable one-page summary: school and home side by side, problem / no problem per block, this week's heat map
+function PrintSummary({ settings, notes, review, preview, onClose }) {
   const sum = useMemo(() => blockSummary(notes, settings, 28), [notes, settings]);
-  const lines = useMemo(() => insightSentences(insights, 3), [insights]);
-  const Side = ({ title, data }) => h('div', { className: 'ps-side' },
+  const heat = useMemo(() => weekHeat(notes, settings), [notes, settings]);
+  const Side = ({ title, data, color, rows }) => h('div', { className: 'ps-side' },
     h('h2', null, title),
     h('div', { className: 'ps-bars', 'aria-label': 'Weekly problem rate, last 8 weeks' }, data.weekly.map((w, i) => h('div', { key: i, className: 'ps-bar', title: fmtDate(w.from) + ' – ' + fmtDate(w.to) + ': ' + (w.pct === null ? 'no notes' : w.pct + '% of notes had a problem (' + w.n + ')') },
-      h('div', { className: 'ps-fill', style: { height: (w.pct === null ? 0 : Math.max(2, w.pct)) + '%' } }), h('span', null, w.pct === null ? '–' : w.pct)))),
+      h('div', { className: 'ps-fill', style: { height: (w.pct === null ? 0 : Math.max(2, w.pct)) + '%', background: color } }), h('span', null, w.pct === null ? '–' : w.pct)))),
     h('div', { className: 'muted', style: { fontSize: 11, marginBottom: 4 } }, 'Bars: share of notes with a problem, each of the last 8 weeks (oldest left).'),
-    h('table', null, h('thead', null, h('tr', null, h('th', null, 'Block'), h('th', null, 'Noted'), h('th', null, 'Problems'), h('th', null, 'Share'), h('th', null, 'Change'), h('th', null, 'Current run'))),
-      h('tbody', null, data.blocks.map(b => h('tr', { key: b.id },
+    h('table', null, h('thead', null, h('tr', null, h('th', null, 'Block'), h('th', null, 'Total notes'), h('th', null, 'Problems'), heat.days.map(ds => h('th', { key: ds, className: 'ps-day' }, fmtDate(ds, { weekday: 'short' }).slice(0, 2))), h('th', null, 'vs last week'))),
+      h('tbody', null, data.blocks.map((b, i) => { const hr = rows[i] || { cells: [], change: null }; return h('tr', { key: b.id },
         h('td', null, b.label), h('td', null, b.noted || '–'), h('td', null, b.noted ? b.problems : '–'),
-        h('td', null, b.pct === null ? '–' : h('span', { className: 'ps-share' }, h('span', { className: 'ps-sharefill', style: { width: b.pct + '%' } }), h('span', { className: 'ps-txt' }, b.pct + '%'))),
-        h('td', null, b.pct === null || b.prevPct === null ? '–' : (b.pct - b.prevPct === 0 ? 'same' : (b.pct < b.prevPct ? '▼ ' : '▲ ') + Math.abs(b.pct - b.prevPct) + ' pts')),
-        h('td', null, b.streak.n ? b.streak.n + ' ' + (b.streak.kind === 'good' ? 'good' : 'problem') + (b.streak.n > 1 ? ' days' : ' day') + (b.streak.n >= 3 ? ' since ' + fmtDate(b.streak.since) : '') : '–'))))));
-  const streaks = [...sum.school.blocks.map(b => ({ ...b, side: 'School' })), ...sum.home.blocks.map(b => ({ ...b, side: 'Home' }))].filter(b => b.streak.n >= 3).sort((a, b) => (a.streak.kind === 'problem' ? 0 : 1) - (b.streak.kind === 'problem' ? 0 : 1) || b.streak.n - a.streak.n).slice(0, 6);
+        hr.cells.map((c, j) => h('td', { key: j, className: 'ps-cell ' + c, title: fmtDate(heat.days[j]) + ': ' + c })),
+        h('td', { className: 'ps-change ' + (hr.change === null ? '' : hr.change > 0 ? 'better' : hr.change < 0 ? 'worse' : 'same') }, hr.change === null ? '–' : hr.change > 0 ? '▲ better' : hr.change < 0 ? '▼ worse' : 'same')); }))));
   return h('section', { className: 'print-only' + (preview ? ' preview' : '') },
     preview && h('div', { className: 'row no-print', style: { marginBottom: 8 } }, h('button', { className: 'btn primary', onClick: () => window.print() }, 'Print'), h('button', { className: 'btn', onClick: onClose }, 'Close preview')),
     h('h1', null, settings.childName + ' · behavior summary'),
-    h('p', null, fmtDate(sum.start) + ' to ' + fmtDate(sum.end) + ' (last 4 weeks), printed ' + new Date().toLocaleDateString() + '. Each note is read as "problem" or "no problem" for that block of the day; no prompt counts are recorded. ' + review.length + ' note(s) still await a decision.'),
-    h('div', { className: 'ps-cols' }, h(Side, { title: 'School', data: sum.school }), h(Side, { title: 'Home', data: sum.home })),
-    h('h2', null, 'Runs worth noticing'),
-    streaks.length ? h('ul', null, streaks.map(b => h('li', { key: b.side + b.id }, b.side + ' · ' + b.label + ': ' + b.streak.n + ' ' + b.streak.kind + ' days in a row since ' + fmtDate(b.streak.since) + (b.longestProblem >= 3 && b.streak.kind !== 'problem' ? ' (longest problem run so far: ' + b.longestProblem + ')' : '')))) : h('p', { className: 'muted' }, 'No block has 3 or more consecutive days of the same outcome right now.'),
-    h('h2', null, 'Patterns (executive summary)'),
-    h('ul', null, lines.map((l, i) => h('li', { key: i }, l))),
-    h('p', { className: 'muted', style: { fontSize: 11 } }, 'Patterns are rank correlations across days with a false-discovery correction and a check for a third factor; strength bands Low 0–30, Medium 31–69, High 70–100. They show association, not cause. Methods and references: Research tab.'));
+    h('p', null, fmtDate(sum.start) + ' to ' + fmtDate(sum.end) + ' (last 4 weeks), printed ' + new Date().toLocaleDateString() + '. Each note is read as "problem" or "no problem" for that block of the day. Day cells show this week (' + fmtDate(heat.days[0]) + ' – ' + fmtDate(heat.days[6]) + '): red = problem, green = no problem, blank = no note. "vs last week" compares this week\'s problem share with last week\'s. ' + review.length + ' note(s) still await a decision.'),
+    h('div', { className: 'ps-cols' }, h(Side, { title: 'School', data: sum.school, color: '#2563eb', rows: heat.school }), h(Side, { title: 'Home', data: sum.home, color: '#059669', rows: heat.home })),
+    h('p', { className: 'muted', style: { fontSize: 11 } }, 'Correlations between daily variables and behavior are on the Insights tab (top links first).'));
 }
 
 // ── Status bar: always visible on School and Home, no toast to miss
@@ -150,7 +144,7 @@ function LogView({ tab, entries, settings, date, setDate, updateEntry, scored, o
       : h(Card, { title: 'School blocks' }, h('p', { className: 'muted', style: { margin: 0 } }, 'No school on this day. Tick "School today" above if there was, or switch to the Home tab.'))),
 
     tab === 'home' && h(Card, { title: 'Home routine', right: hnoted + ' of ' + homeBlocks.length + ' blocks noted' },
-      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Same format as school: one line per part of the day, scored against the IEP goals that apply at home. Blank = skipped. Edit the list in Settings.'),
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Same format as school: one line per part of the day, scored against the goal areas that apply at home. Blank = skipped. Edit the list in Settings.'),
       h(BlockList, { blocks: homeBlocks, values: e.homeBlocks, prefix: 'h:', idPrefix: 'h-', setBlock: setHomeBlock, sc, openReview, date, placeholder: 'Blank = skipped · e.g. Good · Meltdown when the tablet went off, 4 prompts' })),
 
     tab === 'home' && h(Card, { title: 'Home activities', right: weekend && plan.length ? h('button', { className: 'btn sm', onClick: usePlan }, 'Add ' + fmtDate(date, { weekday: 'long' }) + ' plan') : (e.activities.length + ' today') },
@@ -211,11 +205,11 @@ function ReviewDialog({ note, onSave, onCancel }) {
         h('button', { className: 'btn primary', onClick: save }, 'Save decision'))));
 }
 
-// ── IEP goals ───────────────────────────────────────────────────────────────
+// ── Goals ───────────────────────────────────────────────────────────────
 function IEPView({ status, review, uncat, openDay, openReview, onPreview }) {
   return h(React.Fragment, null,
     h('div', { className: 'row', style: { marginBottom: 8 } }, h('button', { className: 'btn sm', onClick: onPreview }, 'One-page summary'), h('span', { className: 'muted' }, 'School and home side by side, problem or no problem per block, runs, patterns. Preview, then print.')),
-    h('p', { className: 'muted', style: { marginTop: 0 } }, 'Goal is met when ' + IEP_CRITERION.needed + ' of the last ' + IEP_CRITERION.window + ' chances happen with ' + IEP_CRITERION.maxPrompts + ' or fewer adult prompts. Scored from teacher and parent notes; colors show how hard the miss was.'),
+    h('p', { className: 'muted', style: { marginTop: 0 } }, 'A goal area is on track when ' + IEP_CRITERION.needed + ' of the last ' + IEP_CRITERION.window + ' chances had no problem. Scored from teacher and parent notes; colors show how hard the miss was.'),
     status.map(g => h('section', { key: g.id, className: 'card' },
       h('div', { className: 'goal' },
         h('div', null, h('strong', null, g.label), h('div', { className: 'muted' }, g.desc)),
@@ -232,7 +226,7 @@ function IEPView({ status, review, uncat, openDay, openReview, onPreview }) {
         h('table', null, h('tbody', null, g.last.map((o, i) => h('tr', { key: i },
           h('td', null, fmtDate(o.ds)), h('td', null, o.block), h('td', null, o.text), h('td', null, h(Badge, { kind: severityOf(o.success ? 0 : o.severity).kind }, o.success ? 'Met' : severityOf(o.severity).label))))))))),
     h(Card, { title: 'Notes to review', right: review.length + ' waiting' + (uncat ? ' · ' + uncat + ' uncategorized' : '') },
-      uncat > 0 && h('p', { className: 'muted', style: { marginTop: 0 } }, uncat + ' negative note' + (uncat > 1 ? 's name' : ' names') + ' no IEP goal. They count toward mood but not toward any goal until a person decides.'),
+      uncat > 0 && h('p', { className: 'muted', style: { marginTop: 0 } }, uncat + ' negative note' + (uncat > 1 ? 's name' : ' names') + ' no goal area. They count toward mood but not toward any goal until a person decides.'),
       review.length === 0 ? h('p', { className: 'muted', style: { margin: 0 } }, 'Nothing waiting. Notes land here when the engines disagree, all read neutral, or a problem names no goal.') :
       h('table', null, h('tbody', null, review.map((r, i) => h('tr', { key: i },
         h('td', null, fmtDate(r.ds)), h('td', null, r.label), h('td', null, r.text, h('div', { className: 'muted' }, r.why)),
@@ -269,7 +263,9 @@ function InsightsView({ insights, status }) {
   const { tests, flags } = insights;
   const shown = (showAll ? tests : tests.filter(t => t.sig)).filter((t, i, arr) => showAll || t.lag === 0 || !arr.some(u => u !== t && u.pred.key === t.pred.key && u.out.id === t.out.id && u.strength >= t.strength));
   const unexpected = tests.filter(t => t.sig && t.direction === 'unexpected');
+  const top = insightSentences(insights, 3);
   return h(React.Fragment, null,
+    h(Card, { title: 'Top links, in plain words' }, h('ol', { style: { margin: 0, paddingLeft: 20 } }, top.map((l, i) => h('li', { key: i }, l)))),
     (flags.length > 0) && h(Card, { title: 'Not enough data yet' },
       h('ul', { style: { margin: 0, paddingLeft: 18 } }, flags.map(f => h('li', { key: f.goal }, h('strong', null, f.goal), ': ' + f.n + ' days with notes, need ' + MIN_DAYS_FOR_INSIGHT + ' to look for causes.')))),
     unexpected.length > 0 && h(Card, { title: 'Unexpected links', right: 'opposite of what research usually finds' },
@@ -294,23 +290,28 @@ function InsightsView({ insights, status }) {
 // ── Charts ──────────────────────────────────────────────────────────────────
 function ChartsView({ rows, settings }) {
   const R = window.Recharts;
-  const [goals, setGoals] = useState(['overall', 'mood']);
+  const [goals, setGoals] = useState(['mood', 'moodHome']);
   const [range, setRange] = useState('all');
   const [days, setDays] = useState('all');   // all | school | weekend
   const cut = range === 'all' ? '' : addDays(todayStr(), range === '2w' ? -14 : -28);
-  const series = ['overall', 'mood', 'moodHome', ...IEP_GOALS.map(g => g.id)];
   const vars = settings.variables.filter(v => v.active);   // every active variable gets a chart; a new one appears here on its own
+  const series = ['mood', 'moodSchool', 'moodHome', ...vars.map(v => 'n_' + v.id)];   // n_<id> = the variable scaled 0–100 (min–max over the shown days)
   const base = useMemo(() => rows.filter(r => days === 'all' || (days === 'weekend' ? r.weekend : r.school)), [rows, days]);
   const smoothed = useMemo(() => {
     const out = base.map(r => ({ ...r }));
-    for (const k of [...series, ...vars.map(v => 'v_' + v.id)]) { const sm = rollingMean(base, k, days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2); out.forEach((r, i) => { r[k + '_s'] = sm[i]; }); }
+    for (const v of vars) {   // normalized copy of each variable, 0–100, so it can sit on the mood chart
+      const vals = out.map(r => r['v_' + v.id]).filter(Number.isFinite); const lo = Math.min(...vals), hi = Math.max(...vals);
+      out.forEach(r => { const x = r['v_' + v.id]; r['n_' + v.id] = Number.isFinite(x) && hi > lo ? Math.round(100 * (x - lo) / (hi - lo)) : (Number.isFinite(x) ? 50 : null); });
+    }
+    for (const k of [...series, ...vars.map(v => 'v_' + v.id)]) { const sm = rollingMean(out, k, days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2); out.forEach((r, i) => { r[k + '_s'] = sm[i]; }); }
     return out;
   }, [base, settings, days]);
   if (!R) return h(Card, null, 'Charts library did not load (offline?).');
   const data = smoothed.filter(r => r.ds >= cut);
   const axis = { stroke: '#9ca3af', fontSize: 12 };
-  const nameOf = k => k === 'overall' ? 'All IEP goals (school)' : k === 'mood' ? 'Mood (all notes)' : k === 'moodHome' ? 'Mood at home' : goalLabel(k);
-  const colorOf = k => GOAL_COLORS[k] || (k === 'moodHome' ? GOAL_COLORS.home : '#2563eb');
+  const PAL = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d', '#ea580c'];
+  const nameOf = k => k === 'mood' ? 'Mood (all notes)' : k === 'moodSchool' ? 'Mood at school' : k === 'moodHome' ? 'Mood at home' : k.startsWith('n_') ? ((vars.find(v => 'n_' + v.id === k) || {}).label || k) + ' (scaled)' : goalLabel(k);
+  const colorOf = k => k === 'mood' ? '#111827' : k === 'moodSchool' ? '#2563eb' : k === 'moodHome' ? '#059669' : PAL[(vars.findIndex(v => 'n_' + v.id === k) + 3) % PAL.length];
   const pair = (k, color) => [
     h(R.Line, { key: k, type: 'linear', dataKey: k, name: nameOf(k) + ' (daily)', stroke: color, strokeWidth: 1, strokeOpacity: 0.3, dot: false, connectNulls: false, isAnimationActive: false }),
     h(R.Line, { key: k + '_s', type: 'linear', dataKey: k + '_s', name: nameOf(k) + ' (' + ROLLING_DAYS + '-day avg)', stroke: color, strokeWidth: 2.5, dot: false, connectNulls: true, isAnimationActive: false })];
@@ -321,7 +322,7 @@ function ChartsView({ rows, settings }) {
       h('span', { className: 'muted', style: { margin: '0 6px' } }, '·'),
       [['all', 'All days'], ['school', 'School days'], ['weekend', 'Weekends only']].map(([k, l]) => h('button', { key: k, className: 'chip', 'aria-pressed': days === k, onClick: () => setDays(k) }, l)),
       h('span', { className: 'muted' }, 'Bold line = ' + (days === 'all' ? ROLLING_DAYS : ROLLING_DAYS * 2) + '-day centered average; faint line = each day')),
-    h(Card, { title: 'IEP chances met and mood, 0–100' },
+    h(Card, { title: 'Mood and daily variables, scaled 0–100', right: 'Each variable is scaled to its own low–high over the shown days, so lines can be compared by shape' },
       h('div', { className: 'row', style: { marginBottom: 8 } }, series.map(id => h('button', { key: id, className: 'chip', 'aria-pressed': goals.includes(id),
         onClick: () => setGoals(goals.includes(id) ? goals.filter(x => x !== id) : [...goals, id]) }, h('span', { style: { color: colorOf(id) } }, '● '), nameOf(id)))),
       h(R.ResponsiveContainer, { width: '100%', height: 260 },
@@ -430,7 +431,9 @@ function SharedStorageCard({ shared, password, toast }) {
         h('span', null, 'Last sync'), h('span', null, st.error ? h(Badge, { kind: 'bad' }, st.error) : st.last ? st.last.toLocaleString() + (st.bad ? ' · ' + st.bad + ' day(s) could not be decrypted' : '') : 'Not yet')),
       st.vault.join_code && h('p', { className: 'muted' }, 'Give the join code and the data password to each teacher or parent. Keep both private: together they open the log.'),
       h('div', { style: { marginTop: 8 } }, h('div', { className: 'row' }, h('strong', null, 'People on this log'), h('button', { className: 'btn sm', disabled: busy, onClick: () => go(() => shared.listMembers()) }, st.members ? 'Refresh' : 'Show')),
-        st.members && (st.members.length ? h('table', null, h('tbody', null, st.members.map((m, i) => h('tr', { key: i }, h('td', null, m.email), h('td', null, m.role), h('td', { className: 'muted' }, 'joined ' + new Date(m.joined_at).toLocaleDateString()))))) : h('p', { className: 'muted' }, 'Could not list members. If the list stays empty, run supabase/schema-v2.sql once in the Supabase SQL Editor.')),
+        (() => { const list = st.members && st.members.length ? st.members : [{ email: st.user.email, role: st.vault.role, joined_at: null }];
+          return h(React.Fragment, null, h('table', null, h('tbody', null, list.map((m, i) => h('tr', { key: i }, h('td', null, m.email + (m.email === st.user.email ? ' (you)' : '')), h('td', null, m.role), h('td', { className: 'muted' }, m.joined_at ? 'joined ' + new Date(m.joined_at).toLocaleDateString() : ''))))),
+            st.members && !st.members.length && h('p', { className: 'muted' }, 'Only you are listed. If others have joined and still do not appear, run supabase/schema-v2.sql once in the Supabase SQL Editor.')); })(),
         h('p', { className: 'muted', style: { marginBottom: 0 } }, 'To add someone yourself: Supabase → Authentication → Users → Invite user. They get an email, click the link, land here, choose an account password, then set the data password and enter the join code. Or they create their own account on this card.')),
       h('div', { className: 'row' },
         h('button', { className: 'btn', disabled: busy, onClick: () => go(() => shared.run(), 'Synced') }, 'Sync now'),

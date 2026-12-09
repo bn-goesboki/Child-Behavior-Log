@@ -133,7 +133,7 @@ function App() {
       !preview && view === 'charts' && h(ChartsView, { rows, settings }),
       !preview && view === 'settings' && h(SettingsView, { settings, setSettings, password, onExport, onImport, onPassword, onReset, onErase, notes: notesForCompare, toast, shared, engineStatus }),
       !preview && view === 'research' && h(ResearchView, null),
-      h(PrintSummary, { settings, notes, insights, review, preview, onClose: () => setPreview(false) }),
+      h(PrintSummary, { settings, notes, review, preview, onClose: () => setPreview(false) }),
       h('p', { className: 'muted', style: { textAlign: 'center', marginTop: 24 } }, APP_NAME + ' v' + APP_VERSION + (shared.state.status === 'ready' ? ' · shared log, encrypted before upload' : ' · data stays in this browser'))),
     importing && h(ImportDialog, importing),
     shared.state.link && shared.state.link.needsPassword && h(PasswordDialog, { title: 'Welcome' + (shared.state.link.email ? ', ' + shared.state.link.email : '') + ' · choose your account password', confirmNew: true,

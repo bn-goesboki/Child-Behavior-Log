@@ -101,7 +101,7 @@ def main():
         with open(os.path.join(ROOT, 'dist', name), 'w', encoding='utf-8') as f:
             f.write(content)
     with open(os.path.join(ROOT, 'dist', 'core.js'), 'w', encoding='utf-8') as f:
-        f.write(bundle(CORE) + '\nif (typeof module !== "undefined") module.exports = { CONFIG, Weather, blockSummary, insightSentences, isProblem, SCHEMA_VERSION, migratePayload, Sync, LocalSync, Security, Crypto, Rules, Vader, Afinn, Scorer, scoreNote, spearman, spearmanP, bhAdjust, partial, noteList, opportunities, iepStatus, dailyRows, computeInsights, sampleData, defaultSettings, blankEntry, rollingMean };\n')
+        f.write(bundle(CORE) + '\nif (typeof module !== "undefined") module.exports = { CONFIG, Weather, blockSummary, insightSentences, isProblem, weekHeat, SCHEMA_VERSION, migratePayload, Sync, LocalSync, Security, Crypto, Rules, Vader, Afinn, Scorer, scoreNote, spearman, spearmanP, bhAdjust, partial, noteList, opportunities, iepStatus, dailyRows, computeInsights, sampleData, defaultSettings, blankEntry, rollingMean };\n')
     print(f'Built {out} ({len(html.encode()) // 1024} KB)')
 
 

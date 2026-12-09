@@ -115,7 +115,7 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   console.log('invite dialog:', await D.$eval('.modal h2', e => e.innerText).catch(() => 'none'), '| hash cleared:', await D.evaluate(() => location.hash === ''));
   const pw2 = await D.$$('.modal input[type=password]'); await pw2[0].type('aide-pass-123'); await pw2[1].type('aide-pass-123'); await D.click('.modal button[type=submit]'); await sleep(1200);
   console.log('invitee password stored on mock:', inv.pw, '| toast:', await D.$eval('.toast', e => e.innerText).catch(() => 'none'));
-  await settingsTab(D); console.log('invitee card:', (await cardText(D)).match(/Signed in as [^|]*/)[0]);
+  await settingsTab(D); console.log('invitee card:', ((await cardText(D)).match(/Signed in as [^|]*/) || [(await cardText(D)).slice(0, 120)])[0]);
   console.log('local storage has account password or token in A?', await A.evaluate(() => { const d = localStorage.getItem('behavior_log_device_v1'); return { device: Object.keys(JSON.parse(d)), accountPw: Object.values(localStorage).join('').includes('account-pass') }; }));
   console.log('errors A/B/C:', A.errs, B.errs, C.errs);
   await b.close();

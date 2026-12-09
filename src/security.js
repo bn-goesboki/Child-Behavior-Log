@@ -180,5 +180,5 @@ function blankEntry() { return { school: null, blocks: {}, homeBlocks: {}, home:
 function defaultSettings() {
   return { childName: 'Student', blocks: DEFAULT_BLOCKS, homeBlocks: DEFAULT_HOME_BLOCKS, variables: DEFAULT_VARIABLES, activities: DEFAULT_ACTIVITIES,
     weekendPlans: Object.fromEntries(Object.entries(DEFAULT_WEEKEND_PLANS).map(([d, rows]) => [d, rows.map(([name, when, minutes]) => ({ name, when, minutes }))])),
-    engines: { rules: true, vader: true, afinn: true }, onlineEngine: 'none', claudeModel: 'claude-opus-5-5', geminiModel: 'gemini-3.8-flash', apiKey: '', geminiKey: '' };
+    engines: { rules: true, vader: true, afinn: true }, onlineEngine: 'none', claudeModel: 'claude-opus-5-5', geminiModel: 'gemini-3.5-flash-lite', apiKey: '', geminiKey: '' };
 }

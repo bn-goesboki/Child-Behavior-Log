@@ -133,7 +133,7 @@ function predictors(settings) {
     { key: 'v__monday', label: 'Monday', binary: true }
   ];
 }
-const OUTCOMES = () => [{ id: 'mood', label: 'Mood (all notes)' }, { id: 'overall', label: 'All IEP goals' }, ...IEP_GOALS];
+const OUTCOMES = () => [{ id: 'mood', label: 'Mood (all notes)' }, { id: 'overall', label: 'All goals' }, ...IEP_GOALS];
 
 // All predictor × lag × outcome Spearman tests, BH-corrected, with a confound check and an expected-direction flag
 function computeInsights(rows, settings) {
@@ -219,4 +219,21 @@ function insightSentences(insights, max) {
   if (sig.length) return sig.map(say);
   const weak = insights.tests[0];
   return [insights.flags.length ? 'Not enough days yet for reliable patterns (' + MIN_DAYS_FOR_INSIGHT + ' needed per measure).' : 'No reliable link found yet' + (weak ? '; strongest hint so far: ' + say(weak).replace(/\($/, '') : '.')];
+}
+
+// Heat map for the one-page summary: for each block, one cell per day of the current week (Mon–Sun) and the change against last week
+function weekHeat(notes, settings, today) {
+  const end = today || todayStr();
+  const d = new Date(end + 'T12:00:00'); const dowI = (d.getDay() + 6) % 7;   // Monday = 0
+  const monday = addDays(end, -dowI), days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const prevDays = days.map(ds => addDays(ds, -7));
+  const rate = (list) => list.length ? list.filter(isProblem).length / list.length : null;
+  const side = (blocks, prefix) => blocks.filter(b => b.active).map(b => {
+    const mine = notes.filter(n => n.key === prefix + b.id);
+    const cells = days.map(ds => { const ns = mine.filter(n => n.ds === ds); return ns.length ? (ns.some(isProblem) ? 'problem' : 'good') : (ds > end ? 'future' : 'none'); });
+    const cur = rate(mine.filter(n => days.includes(n.ds))), prev = rate(mine.filter(n => prevDays.includes(n.ds)));
+    const change = cur === null || prev === null ? null : Math.round(100 * (prev - cur));   // positive = fewer problems than last week
+    return { id: b.id, label: b.label, cells, cur, prev, change };
+  });
+  return { days, school: side(settings.blocks, 'b:'), home: side(settings.homeBlocks, 'h:') };
 }

@@ -28,7 +28,7 @@ const clickText = (p, sel, text) => p.evaluate((sel, text) => { const b = [...do
   // activities (Home tab)
   await tab('Home'); await clickText(p, 'button.chip', '+ Swim'); await sleep(300);
   console.log('activities rows:', await p.$$eval('textarea[aria-label^="Note for"]', a => a.length));
-  await tab('IEP goals'); await p.screenshot({ path: '/tmp/shots/v2-3-iep.png', fullPage: true });
+  await tab('Goals'); await p.screenshot({ path: '/tmp/shots/v2-3-iep.png', fullPage: true });
   console.log('review count badge:', await p.$eval('.tabs .count', e => e.innerText).catch(() => 'none'));
   await tab('Insights'); await sleep(300); const rowsN = await p.$$eval('tr.click, tbody tr', r => r.length); console.log('insight rows:', rowsN);
   if (rowsN) { await p.click('tr.click'); await sleep(500); console.log('detail open:', await p.$$eval('tr.detail', r => r.length)); }

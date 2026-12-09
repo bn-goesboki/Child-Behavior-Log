@@ -2,7 +2,7 @@
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.6.1';
 const APP_NAME = 'Behavior Log';
 const SAVE_DEBOUNCE_MS = 800;
 const MIN_DAYS_FOR_INSIGHT = 10;   // days with data before a correlation is reported
@@ -48,11 +48,13 @@ const ONLINE = {
     { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', inPerM: 4, outPerM: 20 },
     { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', inPerM: 0.10, outPerM: 0.50 }] },
   gemini: { label: 'Gemini (Google)', keyField: 'geminiKey', modelField: 'geminiModel', models: [
-    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', inPerM: null, outPerM: null },
-    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', inPerM: 0.30, outPerM: 2.50 }] }
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (free tier: 500 requests/day)', inPerM: 0.30, outPerM: 2.50 },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (free tier: 20 requests/day)', inPerM: null, outPerM: null }] }
 };
 const CLAUDE_MODELS = ONLINE.claude.models;
-const ONLINE_MIN_GAP_MS = { claude: 1500, gemini: 6500 };   // gap between calls: Gemini free tier allows roughly 10 requests a minute on most models
+// Gap between online calls, per model (free Gemini tier, Oct 2026 readings: 3.8 Flash 5 requests/min and 20/day; 3.5 Flash-Lite 15/min and 500/day). Notes go in batches so each request scores several.
+const ONLINE_MIN_GAP_MS = { 'claude-opus-5-5': 1500, 'claude-haiku-5-5': 1500, 'gemini-3.8-flash': 13000, 'gemini-3.5-flash-lite': 4500 };
+const ONLINE_BATCH = 10;   // notes per request
 const CLAUDE_TOKENS_PER_NOTE = { input: 320, output: 90 };   // rough, for cost estimates only
 
 // kind decides which goals a plain "Good" counts toward:
@@ -127,7 +129,7 @@ const BANDS = [
 ];
 
 const NAV = [
-  ['school', 'School'], ['home', 'Home'], ['iep', 'IEP goals'], ['insights', 'Insights'], ['charts', 'Charts'],
+  ['school', 'School'], ['home', 'Home'], ['iep', 'Goals'], ['insights', 'Insights'], ['charts', 'Charts'],
   ['settings', 'Settings'], ['research', 'Research']   // research stays last
 ];
 

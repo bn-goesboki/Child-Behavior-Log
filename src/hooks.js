@@ -36,7 +36,7 @@ function useEngineStatus(settings) {
   const [st, setSt] = useState({ state: 'off', msg: '', at: null });
   const oe = ONLINE[settings.onlineEngine], key = oe && settings[oe.keyField], model = oe && settings[oe.modelField];
   useEffect(() => { setSt(!(oe && key) ? { state: 'off', msg: '', at: null } : settings.onlineVerified ? { state: 'ok', msg: oe.label + ' · ' + model + ' · key verified', at: null } : { state: 'untested', msg: oe.label + ' · ' + model + ' · press "Test key" in Settings; scoring starts once the key works', at: null }); }, [settings.onlineEngine, key, model, settings.onlineVerified]);
-  const ok = useCallback((ms, queue) => setSt({ state: 'ok', msg: oe.label + ' · ' + model + (ms === null ? ' · all notes scored' : ' · last answer ' + ms + ' ms') + (queue ? ' · ' + queue + ' waiting' : ''), at: new Date() }), [oe, model]);
+  const ok = useCallback((ms, queue, batch) => setSt({ state: 'ok', msg: oe.label + ' · ' + model + (ms === null ? ' · all notes scored' : ' · last batch of ' + (batch || 1) + ' in ' + ms + ' ms') + (queue ? ' · ' + queue + ' waiting' : ''), at: new Date() }), [oe, model]);
   const waiting = useCallback((queue, ms, limited) => setSt({ state: limited ? 'limited' : 'ok', msg: oe.label + ' · ' + model + (limited ? ' · rate limited, retrying in ' + Math.ceil(ms / 1000) + ' s' : ' · pacing') + ' · ' + queue + ' waiting', at: new Date() }), [oe, model]);
   const fail = useCallback(msg => setSt({ state: 'error', msg: (oe ? oe.label + ': ' : '') + msg, at: new Date() }), [oe]);
   return { ...st, ok, waiting, fail };
@@ -44,7 +44,7 @@ function useEngineStatus(settings) {
 
 function useOnlineScoring({ phase, notes, entries, settings, isSample, setEntries, setSettings, toast, engineStatus }) {
   // Paced: newest notes first, one call per MIN_GAP ms; a 429 waits (Retry-After or doubling, max 5 min) and retries; never scores sample data.
-  const busy = useRef(false), nextAt = useRef(0), backoff = useRef(0), timer = useRef(null);
+  const busy = useRef(false), nextAt = useRef(0), backoff = useRef(0), timer = useRef(null), skipped = useRef(new Set());   // skipped: hashes the model returned nothing for, not retried this session
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const oe = ONLINE[settings.onlineEngine], okey = oe && settings[oe.keyField], omodel = oe && settings[oe.modelField];
@@ -57,20 +57,21 @@ function useOnlineScoring({ phase, notes, entries, settings, isSample, setEntrie
         for (const n of order) {
           const hash = await Crypto.sha256(n.kind + '|' + n.text);
           const cached = entries[n.ds].ai[n.key];
-          if (!(cached && cached.hash === hash && cached.model === omodel && cached.engine === settings.onlineEngine)) pending.push({ n, hash });
+          if (!skipped.current.has(hash) && !(cached && cached.hash === hash && cached.model === omodel && cached.engine === settings.onlineEngine)) pending.push({ n, hash });
         }
         if (!pending.length) { if (engineStatus.state !== 'ok') engineStatus.ok(null, 0); return; }
         const wait = nextAt.current - Date.now();
         if (wait > 0) { engineStatus.waiting(pending.length, wait); clearTimeout(timer.current); timer.current = setTimeout(() => setTick(t => t + 1), wait + 50); return; }
-        const { n, hash } = pending[0];
-        nextAt.current = Date.now() + ONLINE_MIN_GAP_MS[settings.onlineEngine];
-        const r = await Scorer.online(n.text, { kind: n.kind, label: n.label }, settings);
+        const batch = pending.slice(0, ONLINE_BATCH);
+        nextAt.current = Date.now() + (ONLINE_MIN_GAP_MS[omodel] || 5000);
+        const r = await Scorer.onlineBatch(batch.map(({ n }) => ({ text: n.text, ctx: { kind: n.kind, label: n.label } })), settings);
         backoff.current = 0;
-        engineStatus.ok(r.ms, pending.length - 1);
-        r.hash = hash; delete r.ms; delete r.usage;
-        setEntries(prev => ({ ...prev, [n.ds]: { ...prev[n.ds], ai: { ...prev[n.ds].ai, [n.key]: r } } }));   // no _u: a cache, not an edit; the change schedules the next note
+        engineStatus.ok(r.ms, pending.length - batch.length, batch.length);
+        setEntries(prev => { const next = { ...prev }; batch.forEach(({ n, hash }, i) => { const res = r.results[i]; if (!res) return; res.hash = hash; next[n.ds] = { ...next[n.ds], ai: { ...next[n.ds].ai, [n.key]: res } }; }); return next; });   // no _u: a cache, not an edit; the change schedules the next batch
+        if (r.results.every(x => !x)) throw Object.assign(new Error('The model returned no usable results'), { status: 500 });
+        batch.forEach(({ hash }, i) => { if (!r.results[i]) skipped.current.add(hash); });
       } catch (e) {
-        if (e.status === 429 || e.status === 503) {
+        if (e.status === 429 || e.status === 503 || e.status === 500) {
           backoff.current = Math.min(300000, e.retryAfter ? e.retryAfter * 1000 : backoff.current ? backoff.current * 2 : 15000);
           nextAt.current = Date.now() + backoff.current;
           engineStatus.waiting(pending.length, backoff.current, true);
