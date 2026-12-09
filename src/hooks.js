@@ -121,7 +121,7 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
       }
       if (r.newest) since.current = r.newest;
       setState(s => ({ ...s, last: new Date(), error: null, bad: r.bad.length }));
-    } catch (e) { setState(s => ({ ...s, error: e.message })); }
+    } catch (e) { if (e.auth) refresh({ error: e.message, expired: true }); else setState(s => ({ ...s, error: e.message })); }
     finally { busy.current = false; }
   }, [phase]);
 
@@ -138,7 +138,7 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
   useEffect(() => { if (!a.ready()) return; const id = setTimeout(run, 3000); return () => clearTimeout(id); }, [entries, settings, password]);
   useEffect(() => { const id = setInterval(run, 60000); window.addEventListener('online', run); window.addEventListener('focus', run); return () => { clearInterval(id); window.removeEventListener('online', run); window.removeEventListener('focus', run); }; }, [run]);
 
-  const wrap = fn => async (...args) => { try { const r = await fn(...args); refresh(); since.current = null; synced.current = {}; pwChecked.current = null; run(); return r; } catch (e) { refresh({ error: e.message }); throw e; } };
+  const wrap = fn => async (...args) => { try { const r = await fn(...args); refresh({ expired: false, error: null }); since.current = null; synced.current = {}; pwChecked.current = null; run(); return r; } catch (e) { refresh({ error: e.message }); throw e; } };
   return { state, run, kind: a.kind,
     signIn: wrap((email, pw) => a.signIn(email, pw)),
     signUp: async (email, pw) => { const r = await a.signUp(email, pw); refresh(); if (r === 'signed-in') { await a._loadVault(); refresh(); } return r; },

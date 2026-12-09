@@ -127,7 +127,7 @@ function App() {
         id === 'iep' && review.length > 0 && h('span', { className: 'count', title: review.length + ' notes to review' }, review.length))))),
     h('main', null,
       isSample && h('div', { className: 'banner' }, 'Showing made-up sample data (Nov 2 – Dec 7, 2026). Edit anything to start your own, or erase it in Settings.'),
-      !preview && (view === 'school' || view === 'home') && h(LogView, { tab: view, entries, settings, date, setDate, updateEntry, scored, openReview, toast, status: { engine: engineStatus, shared: shared.state, password, saveState } }),
+      !preview && (view === 'school' || view === 'home') && h(LogView, { tab: view, entries, settings, date, setDate, updateEntry, scored, openReview, toast, status: { onSignIn: () => { setView('settings'); setTimeout(() => { const i = document.querySelector('input[type=email]'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } }, 150); }, engine: engineStatus, shared: shared.state, password, saveState } }),
       view === 'iep' && !preview && h(IEPView, { status, review, uncat: notes.filter(n => isUncategorized(scored[n.ds + '|' + n.key])).length, openDay, openReview, onPreview: () => { setPreview(true); window.scrollTo(0, 0); } }),
       !preview && view === 'insights' && h(InsightsView, { insights, status }),
       !preview && view === 'charts' && h(ChartsView, { rows, settings }),

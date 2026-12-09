@@ -91,13 +91,15 @@ function PrintSummary({ settings, notes, review, preview, onClose }) {
 
 // ── Status bar: always visible on School and Home, no toast to miss
 function StatusBar({ status }) {
-  const { engine, shared, password, saveState } = status;
+  const { engine, shared, password, saveState, onSignIn } = status;
   const eng = engine.state === 'ok' ? ['ok', 'Online engine OK'] : engine.state === 'limited' ? ['warn', 'Online engine rate limited'] : engine.state === 'error' ? ['bad', 'Online engine failed'] : engine.state === 'untested' ? ['warn', 'Online engine untested'] : ['', 'Offline scoring'];
   const sh = shared.status === 'ready' ? (shared.error ? ['bad', 'Shared: problem'] : shared.last ? ['ok', 'Shared: synced ' + shared.last.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })] : ['warn', 'Shared: syncing…']) : shared.status === 'unavailable' ? ['', 'This browser only'] : ['warn', 'Shared: signed out'];
   return h('div', { className: 'card row statusbar', role: 'status', 'aria-label': 'Status', style: { padding: '8px 12px', gap: 8 } },
     h(Badge, { kind: eng[0], title: engine.msg || 'The three built-in engines score every note; no key needed' }, eng[1]),
     engine.msg && h('span', { className: 'muted', style: { fontSize: 12 } }, engine.msg),
     h(Badge, { kind: sh[0], title: shared.error || '' }, sh[1]),
+    shared.expired && h('button', { className: 'btn sm primary', onClick: onSignIn }, 'Sign in'),
+    shared.expired && h('span', { className: 'muted', style: { fontSize: 12 } }, 'Your sign-in expired. Notes you add meanwhile stay on this device and upload after you sign in.'),
     h(Badge, { kind: password ? 'ok' : 'warn' }, password ? 'Encrypted' : 'No password'),
     h('span', { className: 'muted', style: { marginLeft: 'auto', fontSize: 12 } }, saveState || 'Saved'));
 }
@@ -401,15 +403,19 @@ function CompareCard({ settings, notes, toast }) {
 }
 
 // ── Shared storage card (Supabase): account, shared log, status
-function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal }) {
+function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, onPassword }) {
   const [wiping, setWiping] = useState(false);
   const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [name, setName] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false);
   const st = shared.state;
   const go = async (fn, okMsg) => { setBusy(true); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); return true; } catch (e) { toast(e.message); return false; } finally { setBusy(false); } };
   const body = () => {
     if (shared.kind === 'local') return h('p', { className: 'muted', style: { margin: 0 } }, 'This build keeps data in this browser only. A shared build needs a config.json with the Supabase project URL and anon key (see tracker-app/README.md), then everyone opens the same web page.');
-    if (!password) return h('p', { className: 'muted', style: { margin: 0 } }, 'Set a password first (Data & privacy above). Everyone on the shared log uses that same password; it encrypts every note before upload, and the server never sees it.');
-    if (st.status === 'signed-out') return h(React.Fragment, null,
+    if (!password) return h('div', { style: { border: '1px solid var(--bad)', borderRadius: 8, padding: 10 } },
+      h('p', { style: { color: 'var(--bad)', fontWeight: 600, margin: '0 0 6px' } }, (shared.kind !== 'local' && localStorage.getItem('behavior_log_device_v1') ? 'Your shared log is waiting. ' : '') + 'This browser has no data password, so the sign-in fields are hidden.'),
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Enter the same data password everyone on the shared log uses. It encrypts every note before upload; the server never sees it. The sign-in fields appear right after.'),
+      h('button', { className: 'btn primary', onClick: () => onPassword('set') }, 'Enter the data password'));
+    if (st.status === 'signed-out' || !st.user) return h(React.Fragment, null,
+      st.expired && h('p', { style: { color: 'var(--bad)', marginTop: 0 } }, 'Your sign-in expired. Sign in again with your account email and password. Nothing was lost: notes made on this device upload at the next sync.'),
       h('p', { className: 'muted', style: { marginTop: 0 } }, 'Sign in with an email and an account password (this one is only for signing in; it can differ from the data password).'),
       h('div', { className: 'row' },
         h('input', { type: 'email', className: 'grow', placeholder: 'Email', autoComplete: 'username', value: email, onChange: e => setEmail(e.target.value.trim().slice(0, 120)) }),
@@ -477,7 +483,7 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
       h('div', { className: 'row', style: { marginTop: 10 } },
         h('button', { className: 'btn', onClick: onReset }, 'Reload sample data'),
         h('button', { className: 'btn danger', onClick: onErase }, 'Erase all data'))),
-    h(SharedStorageCard, { shared, password, toast, onExport, onEraseLocal: () => onErase(true) }),
+    h(SharedStorageCard, { shared, password, toast, onExport, onEraseLocal: () => onErase(true), onPassword }),
     h(Card, { title: 'Student' }, h('div', { className: 'row', style: { gap: 16, alignItems: 'flex-end' } }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240)),
       h('label', { className: 'field' }, 'Target bedtime (charts show minutes early or late against it)', h('input', { type: 'time', value: settings.targetBedtime || '19:30', onChange: e => Security.isTime(e.target.value) && upd({ targetBedtime: e.target.value }) })))),
     h(Card, { title: 'Note scoring engines', right: h(Badge, { kind: 'ok' }, notes.length + ' notes scored · no key needed') },

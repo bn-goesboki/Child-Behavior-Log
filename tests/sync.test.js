@@ -118,6 +118,18 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   console.log('invitee password stored on mock:', inv.pw, '| toast:', await D.$eval('.toast', e => e.innerText).catch(() => 'none'));
   await settingsTab(D); console.log('invitee card:', ((await cardText(D)).match(/Signed in as [^|]*/) || [(await cardText(D)).slice(0, 120)])[0]);
   console.log('local storage has account password or token in A?', await A.evaluate(() => { const d = localStorage.getItem('behavior_log_device_v1'); return { device: Object.keys(JSON.parse(d)), accountPw: Object.values(localStorage).join('').includes('account-pass') }; }));
+  // Session expiry: A's refresh token is revoked server-side while the access token runs out; A must see a Sign in button, the form, and local edits must upload after signing in
+  await A.evaluate(() => { Sync.adapter.session.expires_at = 0; });
+  for (const k of Object.keys(DB.tokens)) if (k.startsWith('r:') && DB.tokens[k] === DB.users['teacher@example.com'].id) delete DB.tokens[k];
+  await clickText(A, '.tabs button', 'School'); await A.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(1500);
+  console.log('A status bar after expiry:', await A.$eval('.statusbar', e => e.innerText.replace(/\n/g, ' | ')).catch(() => 'no bar'));
+  const aDate = await A.$eval('input[type=date]', e => e.value); await A.type('#b-lunch', 'Written while signed out'); await sleep(9000);   // auto-save; sync attempt fails quietly
+  await clickText(A, '.statusbar button', 'Sign in'); await sleep(600);
+  console.log('A sign-in form shown:', await A.evaluate(() => !!document.querySelector('input[type=email]') && document.activeElement.type === 'email'), '| expired note:', (await cardText(A)).includes('sign-in expired'));
+  await A.type('input[type=email]', 'teacher@example.com'); await A.type('input[placeholder="Account password"]', 'account-pass-123'); await clickText(A, 'button', 'Sign in'); await sleep(2500);
+  console.log('A back in:', (await cardText(A)).match(/Signed in as [^|]*/)[0], '| server has signed-out note:', Object.values(DB.days).length);
+  await B.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(2500); await clickText(B, '.tabs button', 'School'); await setDate(B, aDate); await sleep(300);
+  console.log('B sees note written while A was signed out:', await B.$eval('#b-lunch', e => e.value));
   // Owner wipes the shared log: editor B has no button; A needs the code; server rows go; A keeps or clears local copy
   await settingsTab(B); console.log('B (editor) sees delete button?', await B.evaluate(() => [...document.querySelectorAll('button')].some(b => b.textContent.startsWith('Delete shared log'))));
   await settingsTab(A); const daysBefore = Object.keys(DB.days).length;
@@ -128,6 +140,7 @@ const cardText = p => p.evaluate(() => [...document.querySelectorAll('.card')].f
   await A.click('.modal .btn.danger'); await sleep(1500);
   console.log('server days before/after wipe:', daysBefore, '/', Object.keys(DB.days).length, '| settings rows:', Object.keys(DB.settings).length, '| toast:', await A.$eval('.toast', e => e.innerText).catch(() => 'none'));
   console.log('A local copy erased too (dialog auto-accepted), sample banner back:', await A.evaluate(() => !!document.querySelector('.banner')));
+  await settingsTab(A); console.log('A after erase, no password: callout shown:', (await cardText(A)).includes('sign-in fields are hidden'), '| button:', await A.evaluate(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Enter the data password')));
   console.log('errors A/B/C:', A.errs, B.errs, C.errs);
   await b.close();
 })().catch(e => { console.log('FAIL', e); process.exit(1); });

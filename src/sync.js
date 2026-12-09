@@ -48,7 +48,7 @@ class LocalSync {
 // ── Supabase adapter: GoTrue (email + password) and PostgREST over fetch; no SDK, keeps the single file.
 // Device-local state (never synced, never exported): refresh token, chosen vault.
 class SupabaseSync {
-  constructor(url, anonKey) { this.url = url.replace(/\/$/, ''); this.anon = anonKey; this.session = null; this.vault = null; this._load(); }
+  constructor(url, anonKey) { this.url = url.replace(/\/$/, ''); this.anon = anonKey; this.session = null; this.vault = null; this._load(); this._watchOtherTabs(); }
   get kind() { return 'supabase'; }
   static DEVICE_KEY = 'behavior_log_device_v1';
 
@@ -75,12 +75,38 @@ class SupabaseSync {
     this.session = { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Date.now() + Math.max(60, (s.expires_in || 3600) - 60) * 1000, user: { id: s.user.id, email: s.user.email } };
     this.refresh = s.refresh_token; this._store();
   }
+  _storedRefresh() { try { return (JSON.parse(localStorage.getItem(SupabaseSync.DEVICE_KEY) || '{}') || {}).refresh || null; } catch { return null; } }
+  _refreshCall(rt) { return this._fetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: rt }) }, false); }
+  // Refresh tokens rotate: each one works once. So: one refresh at a time (sync, member list and scoring can overlap), prefer the token another tab
+  // stored most recently, and give up the sign-in only on a definite "invalid token" answer, never on a network blip or a server error.
   async _ensureToken() {
     if (this.session && Date.now() < this.session.expires_at) return;
-    const rt = this.session ? this.session.refresh_token : this.refresh;
-    if (!rt) throw new Error('Not signed in');
-    try { this._setSession(await this._fetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: rt }) }, false)); }
-    catch (e) { this.session = null; this.refresh = null; this._store(); throw new Error('Session expired, sign in again'); }
+    if (this._refreshing) return this._refreshing;
+    this._refreshing = (async () => {
+      let rt = this.session ? this.session.refresh_token : this.refresh;
+      const stored = this._storedRefresh(); if (stored && stored !== rt) rt = stored;
+      if (!rt) { const e = new Error('Not signed in'); e.auth = true; throw e; }
+      const definite = e => e && (e.status === 400 || e.status === 401 || e.status === 403);
+      try { this._setSession(await this._refreshCall(rt)); return; }
+      catch (e) {
+        if (!definite(e)) { const t = new Error('Cannot reach the sign-in server right now; retrying'); t.transient = true; throw t; }
+        const again = this._storedRefresh();   // another tab may have rotated the token while this call was in flight
+        if (again && again !== rt) { try { this._setSession(await this._refreshCall(again)); return; } catch (e2) { if (!definite(e2)) { const t = new Error('Cannot reach the sign-in server right now; retrying'); t.transient = true; throw t; } } }
+        this.session = null; this.refresh = null; this._store();
+        const x = new Error('Session expired, sign in again'); x.auth = true; throw x;
+      }
+    })().finally(() => { this._refreshing = null; });
+    return this._refreshing;
+  }
+  // Another tab of this browser signed in, signed out or rotated the refresh token: follow it instead of fighting over it
+  _watchOtherTabs() {
+    if (typeof window === 'undefined' || this._watching) return; this._watching = true;
+    window.addEventListener('storage', ev => {
+      if (ev.key !== SupabaseSync.DEVICE_KEY) return;
+      const now = this._storedRefresh();
+      if (now && now !== this.refresh) { this.refresh = now; if (this.session) this.session.refresh_token = now; }
+      if (!now && this.refresh) { this.refresh = null; this.session = null; }
+    });
   }
 
   // Resume on page load: refresh token → session → vault. Returns true when ready.

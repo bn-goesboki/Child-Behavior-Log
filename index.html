@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Behavior Log</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-/PSifNA9MR640yzsC8X1joDD2lmcRV4hPzTQZdxbm7Q=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-Whe+5BDrRa6mvYpnRTznvSUklJkr5DcLsjUTXIi/QlQ=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2563eb">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -116,7 +116,7 @@ const CONFIG = Object.freeze({"supabaseUrl": "https://bsnziqdxrsbondxgqckg.supab
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.7.3';
+const APP_VERSION = '0.7.4';
 const WIPE_CODE = '3865';   // asked for before deleting a shared log. A speed bump only: this file is public. The database allows the wipe only for the log's owner.
 const ICON_DATA = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E";   // data URL of the app icon, filled in by build.py
 const APP_NAME = 'Behavior Log';
@@ -683,7 +683,7 @@ class LocalSync {
 // ── Supabase adapter: GoTrue (email + password) and PostgREST over fetch; no SDK, keeps the single file.
 // Device-local state (never synced, never exported): refresh token, chosen vault.
 class SupabaseSync {
-  constructor(url, anonKey) { this.url = url.replace(/\/$/, ''); this.anon = anonKey; this.session = null; this.vault = null; this._load(); }
+  constructor(url, anonKey) { this.url = url.replace(/\/$/, ''); this.anon = anonKey; this.session = null; this.vault = null; this._load(); this._watchOtherTabs(); }
   get kind() { return 'supabase'; }
   static DEVICE_KEY = 'behavior_log_device_v1';
 
@@ -710,12 +710,38 @@ class SupabaseSync {
     this.session = { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Date.now() + Math.max(60, (s.expires_in || 3600) - 60) * 1000, user: { id: s.user.id, email: s.user.email } };
     this.refresh = s.refresh_token; this._store();
   }
+  _storedRefresh() { try { return (JSON.parse(localStorage.getItem(SupabaseSync.DEVICE_KEY) || '{}') || {}).refresh || null; } catch { return null; } }
+  _refreshCall(rt) { return this._fetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: rt }) }, false); }
+  // Refresh tokens rotate: each one works once. So: one refresh at a time (sync, member list and scoring can overlap), prefer the token another tab
+  // stored most recently, and give up the sign-in only on a definite "invalid token" answer, never on a network blip or a server error.
   async _ensureToken() {
     if (this.session && Date.now() < this.session.expires_at) return;
-    const rt = this.session ? this.session.refresh_token : this.refresh;
-    if (!rt) throw new Error('Not signed in');
-    try { this._setSession(await this._fetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: rt }) }, false)); }
-    catch (e) { this.session = null; this.refresh = null; this._store(); throw new Error('Session expired, sign in again'); }
+    if (this._refreshing) return this._refreshing;
+    this._refreshing = (async () => {
+      let rt = this.session ? this.session.refresh_token : this.refresh;
+      const stored = this._storedRefresh(); if (stored && stored !== rt) rt = stored;
+      if (!rt) { const e = new Error('Not signed in'); e.auth = true; throw e; }
+      const definite = e => e && (e.status === 400 || e.status === 401 || e.status === 403);
+      try { this._setSession(await this._refreshCall(rt)); return; }
+      catch (e) {
+        if (!definite(e)) { const t = new Error('Cannot reach the sign-in server right now; retrying'); t.transient = true; throw t; }
+        const again = this._storedRefresh();   // another tab may have rotated the token while this call was in flight
+        if (again && again !== rt) { try { this._setSession(await this._refreshCall(again)); return; } catch (e2) { if (!definite(e2)) { const t = new Error('Cannot reach the sign-in server right now; retrying'); t.transient = true; throw t; } } }
+        this.session = null; this.refresh = null; this._store();
+        const x = new Error('Session expired, sign in again'); x.auth = true; throw x;
+      }
+    })().finally(() => { this._refreshing = null; });
+    return this._refreshing;
+  }
+  // Another tab of this browser signed in, signed out or rotated the refresh token: follow it instead of fighting over it
+  _watchOtherTabs() {
+    if (typeof window === 'undefined' || this._watching) return; this._watching = true;
+    window.addEventListener('storage', ev => {
+      if (ev.key !== SupabaseSync.DEVICE_KEY) return;
+      const now = this._storedRefresh();
+      if (now && now !== this.refresh) { this.refresh = now; if (this.session) this.session.refresh_token = now; }
+      if (!now && this.refresh) { this.refresh = null; this.session = null; }
+    });
   }
 
   // Resume on page load: refresh token → session → vault. Returns true when ready.
@@ -9823,13 +9849,15 @@ function PrintSummary({ settings, notes, review, preview, onClose }) {
 
 // ── Status bar: always visible on School and Home, no toast to miss
 function StatusBar({ status }) {
-  const { engine, shared, password, saveState } = status;
+  const { engine, shared, password, saveState, onSignIn } = status;
   const eng = engine.state === 'ok' ? ['ok', 'Online engine OK'] : engine.state === 'limited' ? ['warn', 'Online engine rate limited'] : engine.state === 'error' ? ['bad', 'Online engine failed'] : engine.state === 'untested' ? ['warn', 'Online engine untested'] : ['', 'Offline scoring'];
   const sh = shared.status === 'ready' ? (shared.error ? ['bad', 'Shared: problem'] : shared.last ? ['ok', 'Shared: synced ' + shared.last.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })] : ['warn', 'Shared: syncing…']) : shared.status === 'unavailable' ? ['', 'This browser only'] : ['warn', 'Shared: signed out'];
   return h('div', { className: 'card row statusbar', role: 'status', 'aria-label': 'Status', style: { padding: '8px 12px', gap: 8 } },
     h(Badge, { kind: eng[0], title: engine.msg || 'The three built-in engines score every note; no key needed' }, eng[1]),
     engine.msg && h('span', { className: 'muted', style: { fontSize: 12 } }, engine.msg),
     h(Badge, { kind: sh[0], title: shared.error || '' }, sh[1]),
+    shared.expired && h('button', { className: 'btn sm primary', onClick: onSignIn }, 'Sign in'),
+    shared.expired && h('span', { className: 'muted', style: { fontSize: 12 } }, 'Your sign-in expired. Notes you add meanwhile stay on this device and upload after you sign in.'),
     h(Badge, { kind: password ? 'ok' : 'warn' }, password ? 'Encrypted' : 'No password'),
     h('span', { className: 'muted', style: { marginLeft: 'auto', fontSize: 12 } }, saveState || 'Saved'));
 }
@@ -10133,15 +10161,19 @@ function CompareCard({ settings, notes, toast }) {
 }
 
 // ── Shared storage card (Supabase): account, shared log, status
-function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal }) {
+function SharedStorageCard({ shared, password, toast, onExport, onEraseLocal, onPassword }) {
   const [wiping, setWiping] = useState(false);
   const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [name, setName] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false);
   const st = shared.state;
   const go = async (fn, okMsg) => { setBusy(true); try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); return true; } catch (e) { toast(e.message); return false; } finally { setBusy(false); } };
   const body = () => {
     if (shared.kind === 'local') return h('p', { className: 'muted', style: { margin: 0 } }, 'This build keeps data in this browser only. A shared build needs a config.json with the Supabase project URL and anon key (see tracker-app/README.md), then everyone opens the same web page.');
-    if (!password) return h('p', { className: 'muted', style: { margin: 0 } }, 'Set a password first (Data & privacy above). Everyone on the shared log uses that same password; it encrypts every note before upload, and the server never sees it.');
-    if (st.status === 'signed-out') return h(React.Fragment, null,
+    if (!password) return h('div', { style: { border: '1px solid var(--bad)', borderRadius: 8, padding: 10 } },
+      h('p', { style: { color: 'var(--bad)', fontWeight: 600, margin: '0 0 6px' } }, (shared.kind !== 'local' && localStorage.getItem('behavior_log_device_v1') ? 'Your shared log is waiting. ' : '') + 'This browser has no data password, so the sign-in fields are hidden.'),
+      h('p', { className: 'muted', style: { marginTop: 0 } }, 'Enter the same data password everyone on the shared log uses. It encrypts every note before upload; the server never sees it. The sign-in fields appear right after.'),
+      h('button', { className: 'btn primary', onClick: () => onPassword('set') }, 'Enter the data password'));
+    if (st.status === 'signed-out' || !st.user) return h(React.Fragment, null,
+      st.expired && h('p', { style: { color: 'var(--bad)', marginTop: 0 } }, 'Your sign-in expired. Sign in again with your account email and password. Nothing was lost: notes made on this device upload at the next sync.'),
       h('p', { className: 'muted', style: { marginTop: 0 } }, 'Sign in with an email and an account password (this one is only for signing in; it can differ from the data password).'),
       h('div', { className: 'row' },
         h('input', { type: 'email', className: 'grow', placeholder: 'Email', autoComplete: 'username', value: email, onChange: e => setEmail(e.target.value.trim().slice(0, 120)) }),
@@ -10209,7 +10241,7 @@ function SettingsView({ settings, setSettings, password, onExport, onImport, onP
       h('div', { className: 'row', style: { marginTop: 10 } },
         h('button', { className: 'btn', onClick: onReset }, 'Reload sample data'),
         h('button', { className: 'btn danger', onClick: onErase }, 'Erase all data'))),
-    h(SharedStorageCard, { shared, password, toast, onExport, onEraseLocal: () => onErase(true) }),
+    h(SharedStorageCard, { shared, password, toast, onExport, onEraseLocal: () => onErase(true), onPassword }),
     h(Card, { title: 'Student' }, h('div', { className: 'row', style: { gap: 16, alignItems: 'flex-end' } }, h('label', { className: 'field' }, 'Name shown in the header', txt(settings.childName, v => upd({ childName: v }), 240)),
       h('label', { className: 'field' }, 'Target bedtime (charts show minutes early or late against it)', h('input', { type: 'time', value: settings.targetBedtime || '19:30', onChange: e => Security.isTime(e.target.value) && upd({ targetBedtime: e.target.value }) })))),
     h(Card, { title: 'Note scoring engines', right: h(Badge, { kind: 'ok' }, notes.length + ' notes scored · no key needed') },
@@ -10459,7 +10491,7 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
       }
       if (r.newest) since.current = r.newest;
       setState(s => ({ ...s, last: new Date(), error: null, bad: r.bad.length }));
-    } catch (e) { setState(s => ({ ...s, error: e.message })); }
+    } catch (e) { if (e.auth) refresh({ error: e.message, expired: true }); else setState(s => ({ ...s, error: e.message })); }
     finally { busy.current = false; }
   }, [phase]);
 
@@ -10476,7 +10508,7 @@ function useSharedSync({ phase, entries, settings, isSample, password, setEntrie
   useEffect(() => { if (!a.ready()) return; const id = setTimeout(run, 3000); return () => clearTimeout(id); }, [entries, settings, password]);
   useEffect(() => { const id = setInterval(run, 60000); window.addEventListener('online', run); window.addEventListener('focus', run); return () => { clearInterval(id); window.removeEventListener('online', run); window.removeEventListener('focus', run); }; }, [run]);
 
-  const wrap = fn => async (...args) => { try { const r = await fn(...args); refresh(); since.current = null; synced.current = {}; pwChecked.current = null; run(); return r; } catch (e) { refresh({ error: e.message }); throw e; } };
+  const wrap = fn => async (...args) => { try { const r = await fn(...args); refresh({ expired: false, error: null }); since.current = null; synced.current = {}; pwChecked.current = null; run(); return r; } catch (e) { refresh({ error: e.message }); throw e; } };
   return { state, run, kind: a.kind,
     signIn: wrap((email, pw) => a.signIn(email, pw)),
     signUp: async (email, pw) => { const r = await a.signUp(email, pw); refresh(); if (r === 'signed-in') { await a._loadVault(); refresh(); } return r; },
@@ -10622,7 +10654,7 @@ function App() {
         id === 'iep' && review.length > 0 && h('span', { className: 'count', title: review.length + ' notes to review' }, review.length))))),
     h('main', null,
       isSample && h('div', { className: 'banner' }, 'Showing made-up sample data (Nov 2 – Dec 7, 2026). Edit anything to start your own, or erase it in Settings.'),
-      !preview && (view === 'school' || view === 'home') && h(LogView, { tab: view, entries, settings, date, setDate, updateEntry, scored, openReview, toast, status: { engine: engineStatus, shared: shared.state, password, saveState } }),
+      !preview && (view === 'school' || view === 'home') && h(LogView, { tab: view, entries, settings, date, setDate, updateEntry, scored, openReview, toast, status: { onSignIn: () => { setView('settings'); setTimeout(() => { const i = document.querySelector('input[type=email]'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } }, 150); }, engine: engineStatus, shared: shared.state, password, saveState } }),
       view === 'iep' && !preview && h(IEPView, { status, review, uncat: notes.filter(n => isUncategorized(scored[n.ds + '|' + n.key])).length, openDay, openReview, onPreview: () => { setPreview(true); window.scrollTo(0, 0); } }),
       !preview && view === 'insights' && h(InsightsView, { insights, status }),
       !preview && view === 'charts' && h(ChartsView, { rows, settings }),
