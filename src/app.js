@@ -118,7 +118,7 @@ function App() {
 
   return h(React.Fragment, null,
     h('header', null,
-      h('div', { className: 'bar' }, h('h1', null, APP_NAME + ' · ' + settings.childName),
+      h('div', { className: 'bar' }, h('h1', { className: 'row', style: { gap: 8 } }, ICON_DATA && h('img', { src: ICON_DATA, alt: '', width: 26, height: 26, style: { display: 'block' } }), APP_NAME + ' · ' + settings.childName),
         password && h(Badge, { kind: 'ok', title: 'Data is encrypted' }, 'Encrypted'),
         shared.state.status === 'ready' && h(Badge, { kind: shared.state.error ? 'bad' : 'info', title: shared.state.error || (shared.state.last ? 'Last synced ' + shared.state.last.toLocaleTimeString() : 'Syncing…') }, shared.state.error ? 'Sync problem' : shared.state.last ? 'Shared' : 'Syncing…'),
         (() => { const oe = ONLINE[settings.onlineEngine], on = oe && settings[oe.keyField]; return h(Badge, { kind: on ? 'info' : '', title: 'Engines scoring your notes' }, on ? 'Offline + ' + oe.label.split(' ')[0] : 'Offline scoring'); })(),

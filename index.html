@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Behavior Log</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-rC3M3ORw22UoYeojPK8DunYUrIxbTpIYabfY466fQgs=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1GG6+Eic6/aIPtcswLYxvWY6w+oYBQiQii317vhIagU=' 'sha256-suVW1v2gIC33IzTlpIygzU4IID7XbPIJ/yzETT/XycY=' https://unpkg.com; style-src 'unsafe-inline'; img-src data: blob: 'self'; manifest-src 'self'; worker-src 'self'; connect-src https://bsnziqdxrsbondxgqckg.supabase.co wss://bsnziqdxrsbondxgqckg.supabase.co https://api.anthropic.com https://generativelanguage.googleapis.com https://api.open-meteo.com https://archive-api.open-meteo.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2563eb">
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20width='100'%20height='100'%20rx='22'%20fill='%232563eb'/%3E%3Crect%20x='24'%20y='18'%20width='52'%20height='64'%20rx='8'%20fill='%23fff'/%3E%3Crect%20x='24'%20y='18'%20width='10'%20height='64'%20rx='4'%20fill='%23bfdbfe'/%3E%3Ccircle%20cx='29'%20cy='32'%20r='2.5'%20fill='%232563eb'/%3E%3Ccircle%20cx='29'%20cy='50'%20r='2.5'%20fill='%232563eb'/%3E%3Ccircle%20cx='29'%20cy='68'%20r='2.5'%20fill='%232563eb'/%3E%3Cpolyline%20points='42,66%2051,56%2058,61%2068,42'%20fill='none'%20stroke='%232563eb'%20stroke-width='6'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3Ccircle%20cx='68'%20cy='42'%20r='5'%20fill='%23f59e0b'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#f6f7f9;--surface:#fff;--border:#e3e6ea;--text:#111827;--sub:#4b5563;--faint:#6b7280;--accent:#2563eb;--accent-soft:#eff6ff;--input:#fff;--input-border:#d1d5db;
 --ok:#15803d;--ok-soft:#dcfce7;--mild:#a16207;--mild-soft:#fef9c3;--mod:#c2410c;--mod-soft:#ffedd5;--sev:#b91c1c;--sev-soft:#fee2e2;--warn:#b45309;--warn-soft:#fef3c7;--bad:#b91c1c;--bad-soft:#fee2e2;--muted-soft:#f3f4f6;--wk:#6d28d9;--wk-soft:#f3f0ff;color-scheme:light dark}
@@ -41,7 +41,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 input,textarea,select{font:inherit;color:var(--text);background:var(--input);border:1px solid var(--input-border);border-radius:8px;padding:7px 10px}
 textarea{width:100%;resize:vertical;min-height:38px}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
-label.field,div.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--sub)}
+label.field,div.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--sub);min-width:0}.field input,.field select,.vars>*{max-width:100%;min-width:0;box-sizing:border-box}
 .badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--muted-soft);color:var(--sub);white-space:nowrap}
 .badge.ok{background:var(--ok-soft);color:var(--ok)}.badge.mild{background:var(--mild-soft);color:var(--mild)}.badge.mod{background:var(--mod-soft);color:var(--mod)}.badge.sev{background:var(--sev-soft);color:var(--sev)}
 .badge.warn{background:var(--warn-soft);color:var(--warn)}.badge.bad{background:var(--bad-soft);color:var(--bad)}.badge.wk{background:var(--wk-soft);color:var(--wk)}.badge.info{background:var(--accent-soft);color:var(--accent)}
@@ -80,7 +80,7 @@ details summary{cursor:pointer;color:var(--sub);font-size:13px;margin-top:6px}
 .sevpick button[aria-pressed=true].mod{background:var(--mod-soft);color:var(--mod);border-color:var(--mod)}.sevpick button[aria-pressed=true].sev{background:var(--sev-soft);color:var(--sev);border-color:var(--sev)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
 .kv b{font-weight:600;color:var(--sub)}
-@media (max-width:600px){.block{grid-template-columns:1fr}.block .name{padding-top:0}.act{grid-template-columns:1fr 1fr}}
+@media (max-width:600px){.block{grid-template-columns:1fr}.block .name{padding-top:0}.act{grid-template-columns:1fr 1fr}.wide-only{display:none}.card{padding:12px;overflow-x:auto}.card h2 .right{margin-left:0;flex-basis:100%}main{padding:10px}.bar{padding:8px 10px;flex-wrap:wrap;gap:6px}.bar h1{font-size:16px}table{font-size:13px}th,td{padding:4px 5px}td input[type=text]{min-width:70px;width:100%}.meter{width:54px}.vars{grid-template-columns:1fr 1fr}.goal{grid-template-columns:1fr}.kv{grid-template-columns:1fr}.statusbar{font-size:12px}.ps-day,.ps-cell{width:11px}.print-only td,.print-only th{padding:2px 3px;font-size:10px}.modal .card{max-height:90vh;overflow:auto}table.stack thead{display:none}table.stack,table.stack tbody{display:block}table.stack tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 0;border-top:1px solid var(--border)}table.stack td{display:block;border:0;padding:0}table.stack td.grow{flex-basis:100%}table.stack td input[type=text]{width:auto;min-width:110px}.print-only.preview{overflow-x:auto}.print-only th{white-space:normal}}
 .print-only{display:none}.print-only.preview{display:block;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
 .print-only h1{font-size:18px;margin:0 0 4px}.print-only h2{font-size:14px;margin:12px 0 6px}.print-only p,.print-only li{font-size:12px}.print-only table{width:100%;border-collapse:collapse;font-size:11px}.print-only th,.print-only td{border:1px solid #bbb;padding:3px 5px;text-align:left;vertical-align:top}
 .ps-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.ps-bars{display:flex;align-items:flex-end;gap:4px;height:48px;margin:4px 0 2px}.ps-bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:9px;color:var(--faint)}.ps-fill{width:100%;background:#2563eb;border-radius:2px 2px 0 0;min-height:0}
@@ -115,7 +115,8 @@ const CONFIG = Object.freeze({"supabaseUrl": "https://bsnziqdxrsbondxgqckg.supab
 // CONSTANTS — defaults only. Everything editable lives in settings (Settings tab).
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const APP_VERSION = '0.6.1';
+const APP_VERSION = '0.7.0';
+const ICON_DATA = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20x='26'%20y='14'%20width='64'%20height='78'%20rx='12'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='64'%20height='78'%20rx='12'%20fill='%23f9a8d4'%20stroke='%23111'%20stroke-width='4'/%3E%3Crect%20x='16'%20y='6'%20width='16'%20height='78'%20rx='6'%20fill='%23f472b6'/%3E%3Cline%20x1='32'%20y1='10'%20x2='32'%20y2='80'%20stroke='%23111'%20stroke-width='4'%20stroke-linecap='round'/%3E%3Crect%20x='8'%20y='18'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='38'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Crect%20x='8'%20y='58'%20width='16'%20height='14'%20rx='4'%20fill='%23fde68a'%20stroke='%23111'%20stroke-width='3.5'/%3E%3Cpath%20d='M56%2066%20L41%2050%20C35%2043%2040%2032%2048%2032%20C52%2032%2055%2034%2056%2037%20C57%2034%2060%2032%2064%2032%20C72%2032%2077%2043%2071%2050%20Z'%20fill='%23fff'%20stroke='%23111'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3C/svg%3E";   // data URL of the app icon, filled in by build.py
 const APP_NAME = 'Behavior Log';
 const SAVE_DEBOUNCE_MS = 800;
 const MIN_DAYS_FOR_INSIGHT = 10;   // days with data before a correlation is reported
@@ -9919,7 +9920,7 @@ function ReviewDialog({ note, onSave, onCancel }) {
       h('h2', null, 'Review this note', h('span', { className: 'right' }, fmtDate(note.ds) + ' · ' + note.label)),
       h('p', { style: { margin: '0 0 6px' } }, '“' + note.text + '”'),
       note.why && h('p', { className: 'muted', style: { marginTop: 0 } }, 'Why: ' + note.why + '. Engines: ' + Object.entries(note.engines).filter(([, e]) => e).map(([k, e]) => k + ' ' + fmtTone(e.score)).join(', ')),
-      h('table', null, h('tbody', null, IEP_GOALS.map(g => h('tr', { key: g.id },
+      h('table', { className: 'stack' }, h('tbody', null, IEP_GOALS.map(g => h('tr', { key: g.id },
         h('td', null, h('strong', null, g.label)),
         h('td', null, h('div', { className: 'sevpick' },
           h('button', { 'aria-pressed': sev[g.id] === null, onClick: () => setSev({ ...sev, [g.id]: null }) }, 'Not about this'),
@@ -9953,8 +9954,8 @@ function IEPView({ status, review, uncat, openDay, openReview, onPreview }) {
     h(Card, { title: 'Notes to review', right: review.length + ' waiting' + (uncat ? ' · ' + uncat + ' uncategorized' : '') },
       uncat > 0 && h('p', { className: 'muted', style: { marginTop: 0 } }, uncat + ' negative note' + (uncat > 1 ? 's name' : ' names') + ' no goal area. They count toward mood but not toward any goal until a person decides.'),
       review.length === 0 ? h('p', { className: 'muted', style: { margin: 0 } }, 'Nothing waiting. Notes land here when the engines disagree, all read neutral, or a problem names no goal.') :
-      h('table', null, h('tbody', null, review.map((r, i) => h('tr', { key: i },
-        h('td', null, fmtDate(r.ds)), h('td', null, r.label), h('td', null, r.text, h('div', { className: 'muted' }, r.why)),
+      h('table', { className: 'stack' }, h('tbody', null, review.map((r, i) => h('tr', { key: i },
+        h('td', null, fmtDate(r.ds)), h('td', null, r.label), h('td', { className: 'grow' }, r.text, h('div', { className: 'muted' }, r.why)),
         h('td', null, !Object.keys(r.goals).length && h(Badge, { kind: Scorer.sentiment(r.score).kind, title: 'Tone only; counted as uncategorized until decided' }, Scorer.sentiment(r.score).label)),
         h('td', { style: { whiteSpace: 'nowrap' } }, h('button', { className: 'btn sm primary', onClick: () => openReview(r.ds, r.key) }, 'Decide'), ' ', h('button', { className: 'btn sm', onClick: () => openDay(r.ds, r.where === 'home' ? 'home' : 'school') }, 'Open day'))))))));
 }
@@ -9995,20 +9996,20 @@ function InsightsView({ insights, status }) {
       h('ul', { style: { margin: 0, paddingLeft: 18 } }, flags.map(f => h('li', { key: f.goal }, h('strong', null, f.goal), ': ' + f.n + ' days with notes, need ' + MIN_DAYS_FOR_INSIGHT + ' to look for causes.')))),
     unexpected.length > 0 && h(Card, { title: 'Unexpected links', right: 'opposite of what research usually finds' },
       h('ul', { style: { margin: 0, paddingLeft: 18 } }, unexpected.map(t => h('li', { key: t.id }, h('strong', null, t.pred.label + ' → ' + t.out.label), ': ' + t.expected.note + '. Worth a closer look before acting on it.')))),
-    h(Card, { title: 'What goes with better or worse days', right: h('label', { className: 'row' }, h('input', { type: 'checkbox', checked: showAll, onChange: e => setShowAll(e.target.checked) }), 'Show weak links and every lag') },
+    h(Card, { title: 'Potential factors', right: h('label', { className: 'row' }, h('input', { type: 'checkbox', checked: showAll, onChange: e => setShowAll(e.target.checked) }), 'Show weak links and every lag') },
       h('p', { className: 'muted', style: { marginTop: 0 } }, 'Strength 0–100. Low 0–30 (or not reliable yet) · Medium 31–69 · High 70–100. Click a row for the detail. Links are not proof of cause.'),
       shown.length === 0 ? h('p', null, 'No reliable links yet. Keep logging; this list updates on its own.') :
-      h('table', null,
-        h('thead', null, h('tr', null, h('th', null, 'Factor'), h('th', null, 'Outcome'), h('th', null, 'Strength'), h('th', null, 'What it means'), h('th', null, 'Days'))),
+      h('table', { className: 'ins' },
+        h('thead', null, h('tr', null, h('th', null, 'Factor'), h('th', null, 'Outcome'), h('th', null, 'Strength'), h('th', { className: 'wide-only' }, 'What it means'), h('th', { className: 'wide-only' }, 'Days'))),
         h('tbody', null, shown.flatMap(t => [h('tr', { key: t.id, className: 'click', onClick: () => setOpen(open === t.id ? null : t.id), 'aria-expanded': open === t.id },
           h('td', null, t.pred.label, t.lag ? h('div', { className: 'muted' }, lagLabel(t.lag)) : null), h('td', null, t.out.label),
           h('td', null, h('div', { className: 'row', style: { flexWrap: 'nowrap' } }, h('div', { className: 'meter' }, h('i', { style: { width: t.strength + '%', background: BAND_COLOR[t.band.key] } })), h(Badge, { kind: BAND_KIND[t.band.key] }, t.strength + ' ' + t.band.label))),
-          h('td', null, (t.pred.binary ? t.pred.label : (t.pred.more || 'More') + ' ' + t.pred.label.toLowerCase().replace(/ \(.*\)/, '')) + ' → ' + (t.rho > 0 ? 'better ' : 'worse ') + (t.out.id === 'overall' ? 'overall' : t.out.label.toLowerCase()),
+          h('td', { className: 'wide-only' }, (t.pred.binary ? t.pred.label : (t.pred.more || 'More') + ' ' + t.pred.label.toLowerCase().replace(/ \(.*\)/, '')) + ' → ' + (t.rho > 0 ? 'better ' : 'worse ') + (t.out.id === 'overall' ? 'overall' : t.out.label.toLowerCase()),
             !t.sig && h('div', { className: 'muted' }, 'Not reliable yet'),
             t.confound && h('div', { className: 'muted' }, 'May be explained by ' + t.confound.toLowerCase()),
             t.direction === 'unexpected' && h('div', null, h(Badge, { kind: 'warn' }, 'Unexpected direction')),
             t.direction === 'expected' && t.sig && h('div', { className: 'muted' }, 'Matches research')),
-          h('td', null, t.n)),
+          h('td', { className: 'wide-only' }, t.n)),
           open === t.id && h('tr', { key: t.id + 'd', className: 'detail' }, h('td', { colSpan: 5 }, h(InsightDetail, { t })))])))));
 }
 
@@ -10070,7 +10071,7 @@ function ListEditor({ title, items, onChange, columns, makeNew, note, softRemove
   const shown = items.map((it, i) => [it, i]).filter(([it]) => !it.removed), removed = items.map((it, i) => [it, i]).filter(([it]) => it.removed);
   return h(Card, { title, right: items.filter(x => x.active).length + ' active' },
     note && h('p', { className: 'muted', style: { marginTop: 0 } }, note),
-    h('table', null,
+    h('table', { className: 'stack' },
       h('thead', null, h('tr', null, columns.map(c => h('th', { key: c.label }, c.label)), h('th', null, 'Active'), h('th', null))),
       h('tbody', null, shown.map(([it, i]) => h('tr', { key: it.id },
         columns.map(c => h('td', { key: c.label }, c.render(it, p => set(i, p)))),
@@ -10575,7 +10576,7 @@ function App() {
 
   return h(React.Fragment, null,
     h('header', null,
-      h('div', { className: 'bar' }, h('h1', null, APP_NAME + ' · ' + settings.childName),
+      h('div', { className: 'bar' }, h('h1', { className: 'row', style: { gap: 8 } }, ICON_DATA && h('img', { src: ICON_DATA, alt: '', width: 26, height: 26, style: { display: 'block' } }), APP_NAME + ' · ' + settings.childName),
         password && h(Badge, { kind: 'ok', title: 'Data is encrypted' }, 'Encrypted'),
         shared.state.status === 'ready' && h(Badge, { kind: shared.state.error ? 'bad' : 'info', title: shared.state.error || (shared.state.last ? 'Last synced ' + shared.state.last.toLocaleTimeString() : 'Syncing…') }, shared.state.error ? 'Sync problem' : shared.state.last ? 'Shared' : 'Syncing…'),
         (() => { const oe = ONLINE[settings.onlineEngine], on = oe && settings[oe.keyField]; return h(Badge, { kind: on ? 'info' : '', title: 'Engines scoring your notes' }, on ? 'Offline + ' + oe.label.split(' ')[0] : 'Offline scoring'); })(),

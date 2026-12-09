@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from urllib.parse import quote
 """Assemble src/*.js into one HTML file (same pattern as MHT).
 
     python3 build.py           # → dist/behavior-log-<version>.html  and  dist/core.js
@@ -11,11 +12,14 @@ import os, re, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 # App icon: a notebook page with a rising line, friendly and legible at 16 px. Used for the favicon, the manifest and the home-screen icon.
-ICON_SVG = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='#2563eb'/>"
-            "<rect x='24' y='18' width='52' height='64' rx='8' fill='#fff'/><rect x='24' y='18' width='10' height='64' rx='4' fill='#bfdbfe'/>"
-            "<circle cx='29' cy='32' r='2.5' fill='#2563eb'/><circle cx='29' cy='50' r='2.5' fill='#2563eb'/><circle cx='29' cy='68' r='2.5' fill='#2563eb'/>"
-            "<polyline points='42,66 51,56 58,61 68,42' fill='none' stroke='#2563eb' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/>"
-            "<circle cx='68' cy='42' r='5' fill='#f59e0b'/></svg>")
+ICON_SVG = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>"
+            "<rect x='26' y='14' width='64' height='78' rx='12' fill='#fff' stroke='#111' stroke-width='4'/>"   # back page
+            "<rect x='16' y='6' width='64' height='78' rx='12' fill='#f9a8d4' stroke='#111' stroke-width='4'/>"   # pink cover
+            "<rect x='16' y='6' width='16' height='78' rx='6' fill='#f472b6'/><line x1='32' y1='10' x2='32' y2='80' stroke='#111' stroke-width='4' stroke-linecap='round'/>"   # spine
+            "<rect x='8' y='18' width='16' height='14' rx='4' fill='#fde68a' stroke='#111' stroke-width='3.5'/>"
+            "<rect x='8' y='38' width='16' height='14' rx='4' fill='#fde68a' stroke='#111' stroke-width='3.5'/>"
+            "<rect x='8' y='58' width='16' height='14' rx='4' fill='#fde68a' stroke='#111' stroke-width='3.5'/>"   # yellow rings
+            "<path d='M56 66 L41 50 C35 43 40 32 48 32 C52 32 55 34 56 37 C57 34 60 32 64 32 C72 32 77 43 71 50 Z' fill='#fff' stroke='#111' stroke-width='4' stroke-linejoin='round'/></svg>")
 CORE = ['config.js', 'constants.js', 'security.js', 'migrations.js', 'crypto.js', 'storage.js', 'sync.js', 'weather.js', 'helpers.js', 'vendor-vader.js', 'vendor-afinn.js', 'nlp.js', 'statistics.js', 'sample.js']
 UI = ['components.js', 'hooks.js', 'app.js']
 
@@ -60,6 +64,7 @@ def main():
     cfg = load_config()
     js = bundle(CORE + UI)
     js = re.sub(r'/\*__CONFIG__\*/.*?/\*__END_CONFIG__\*/', __import__('json').dumps(cfg), js, count=1, flags=re.S)
+    js = re.sub(r'/\*__ICON__\*/.*?/\*__END_ICON__\*/', __import__('json').dumps('data:image/svg+xml,' + quote(ICON_SVG, safe="/:=,'")), js, count=1, flags=re.S)
     check(js)
     if '--check' in sys.argv:
         return print('Syntax OK')
@@ -74,7 +79,6 @@ def main():
     inline = re.findall(r'<script>(.*?)</script>', head, flags=re.S) + [body_js]
     hashes = ' '.join("'sha256-" + base64.b64encode(hashlib.sha256(x.encode('utf-8')).digest()).decode() + "'" for x in inline)
     head = head.replace("script-src 'unsafe-inline' https://unpkg.com", 'script-src ' + hashes + ' https://unpkg.com', 1)
-    from urllib.parse import quote
     head = re.sub(r'<link rel="icon" href="[^"]*">', '<link rel="icon" href="data:image/svg+xml,' + quote(ICON_SVG, safe="/:=,'") + '">', head, count=1)
     html = head + '<script>' + body_js + '</script>\n</body>\n</html>\n'
     out = os.path.join(ROOT, 'dist', f'behavior-log-{version}.html')

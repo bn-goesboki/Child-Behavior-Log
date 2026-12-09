@@ -194,7 +194,7 @@ function ReviewDialog({ note, onSave, onCancel }) {
       h('h2', null, 'Review this note', h('span', { className: 'right' }, fmtDate(note.ds) + ' · ' + note.label)),
       h('p', { style: { margin: '0 0 6px' } }, '“' + note.text + '”'),
       note.why && h('p', { className: 'muted', style: { marginTop: 0 } }, 'Why: ' + note.why + '. Engines: ' + Object.entries(note.engines).filter(([, e]) => e).map(([k, e]) => k + ' ' + fmtTone(e.score)).join(', ')),
-      h('table', null, h('tbody', null, IEP_GOALS.map(g => h('tr', { key: g.id },
+      h('table', { className: 'stack' }, h('tbody', null, IEP_GOALS.map(g => h('tr', { key: g.id },
         h('td', null, h('strong', null, g.label)),
         h('td', null, h('div', { className: 'sevpick' },
           h('button', { 'aria-pressed': sev[g.id] === null, onClick: () => setSev({ ...sev, [g.id]: null }) }, 'Not about this'),
@@ -228,8 +228,8 @@ function IEPView({ status, review, uncat, openDay, openReview, onPreview }) {
     h(Card, { title: 'Notes to review', right: review.length + ' waiting' + (uncat ? ' · ' + uncat + ' uncategorized' : '') },
       uncat > 0 && h('p', { className: 'muted', style: { marginTop: 0 } }, uncat + ' negative note' + (uncat > 1 ? 's name' : ' names') + ' no goal area. They count toward mood but not toward any goal until a person decides.'),
       review.length === 0 ? h('p', { className: 'muted', style: { margin: 0 } }, 'Nothing waiting. Notes land here when the engines disagree, all read neutral, or a problem names no goal.') :
-      h('table', null, h('tbody', null, review.map((r, i) => h('tr', { key: i },
-        h('td', null, fmtDate(r.ds)), h('td', null, r.label), h('td', null, r.text, h('div', { className: 'muted' }, r.why)),
+      h('table', { className: 'stack' }, h('tbody', null, review.map((r, i) => h('tr', { key: i },
+        h('td', null, fmtDate(r.ds)), h('td', null, r.label), h('td', { className: 'grow' }, r.text, h('div', { className: 'muted' }, r.why)),
         h('td', null, !Object.keys(r.goals).length && h(Badge, { kind: Scorer.sentiment(r.score).kind, title: 'Tone only; counted as uncategorized until decided' }, Scorer.sentiment(r.score).label)),
         h('td', { style: { whiteSpace: 'nowrap' } }, h('button', { className: 'btn sm primary', onClick: () => openReview(r.ds, r.key) }, 'Decide'), ' ', h('button', { className: 'btn sm', onClick: () => openDay(r.ds, r.where === 'home' ? 'home' : 'school') }, 'Open day'))))))));
 }
@@ -270,20 +270,20 @@ function InsightsView({ insights, status }) {
       h('ul', { style: { margin: 0, paddingLeft: 18 } }, flags.map(f => h('li', { key: f.goal }, h('strong', null, f.goal), ': ' + f.n + ' days with notes, need ' + MIN_DAYS_FOR_INSIGHT + ' to look for causes.')))),
     unexpected.length > 0 && h(Card, { title: 'Unexpected links', right: 'opposite of what research usually finds' },
       h('ul', { style: { margin: 0, paddingLeft: 18 } }, unexpected.map(t => h('li', { key: t.id }, h('strong', null, t.pred.label + ' → ' + t.out.label), ': ' + t.expected.note + '. Worth a closer look before acting on it.')))),
-    h(Card, { title: 'What goes with better or worse days', right: h('label', { className: 'row' }, h('input', { type: 'checkbox', checked: showAll, onChange: e => setShowAll(e.target.checked) }), 'Show weak links and every lag') },
+    h(Card, { title: 'Potential factors', right: h('label', { className: 'row' }, h('input', { type: 'checkbox', checked: showAll, onChange: e => setShowAll(e.target.checked) }), 'Show weak links and every lag') },
       h('p', { className: 'muted', style: { marginTop: 0 } }, 'Strength 0–100. Low 0–30 (or not reliable yet) · Medium 31–69 · High 70–100. Click a row for the detail. Links are not proof of cause.'),
       shown.length === 0 ? h('p', null, 'No reliable links yet. Keep logging; this list updates on its own.') :
-      h('table', null,
-        h('thead', null, h('tr', null, h('th', null, 'Factor'), h('th', null, 'Outcome'), h('th', null, 'Strength'), h('th', null, 'What it means'), h('th', null, 'Days'))),
+      h('table', { className: 'ins' },
+        h('thead', null, h('tr', null, h('th', null, 'Factor'), h('th', null, 'Outcome'), h('th', null, 'Strength'), h('th', { className: 'wide-only' }, 'What it means'), h('th', { className: 'wide-only' }, 'Days'))),
         h('tbody', null, shown.flatMap(t => [h('tr', { key: t.id, className: 'click', onClick: () => setOpen(open === t.id ? null : t.id), 'aria-expanded': open === t.id },
           h('td', null, t.pred.label, t.lag ? h('div', { className: 'muted' }, lagLabel(t.lag)) : null), h('td', null, t.out.label),
           h('td', null, h('div', { className: 'row', style: { flexWrap: 'nowrap' } }, h('div', { className: 'meter' }, h('i', { style: { width: t.strength + '%', background: BAND_COLOR[t.band.key] } })), h(Badge, { kind: BAND_KIND[t.band.key] }, t.strength + ' ' + t.band.label))),
-          h('td', null, (t.pred.binary ? t.pred.label : (t.pred.more || 'More') + ' ' + t.pred.label.toLowerCase().replace(/ \(.*\)/, '')) + ' → ' + (t.rho > 0 ? 'better ' : 'worse ') + (t.out.id === 'overall' ? 'overall' : t.out.label.toLowerCase()),
+          h('td', { className: 'wide-only' }, (t.pred.binary ? t.pred.label : (t.pred.more || 'More') + ' ' + t.pred.label.toLowerCase().replace(/ \(.*\)/, '')) + ' → ' + (t.rho > 0 ? 'better ' : 'worse ') + (t.out.id === 'overall' ? 'overall' : t.out.label.toLowerCase()),
             !t.sig && h('div', { className: 'muted' }, 'Not reliable yet'),
             t.confound && h('div', { className: 'muted' }, 'May be explained by ' + t.confound.toLowerCase()),
             t.direction === 'unexpected' && h('div', null, h(Badge, { kind: 'warn' }, 'Unexpected direction')),
             t.direction === 'expected' && t.sig && h('div', { className: 'muted' }, 'Matches research')),
-          h('td', null, t.n)),
+          h('td', { className: 'wide-only' }, t.n)),
           open === t.id && h('tr', { key: t.id + 'd', className: 'detail' }, h('td', { colSpan: 5 }, h(InsightDetail, { t })))])))));
 }
 
@@ -345,7 +345,7 @@ function ListEditor({ title, items, onChange, columns, makeNew, note, softRemove
   const shown = items.map((it, i) => [it, i]).filter(([it]) => !it.removed), removed = items.map((it, i) => [it, i]).filter(([it]) => it.removed);
   return h(Card, { title, right: items.filter(x => x.active).length + ' active' },
     note && h('p', { className: 'muted', style: { marginTop: 0 } }, note),
-    h('table', null,
+    h('table', { className: 'stack' },
       h('thead', null, h('tr', null, columns.map(c => h('th', { key: c.label }, c.label)), h('th', null, 'Active'), h('th', null))),
       h('tbody', null, shown.map(([it, i]) => h('tr', { key: it.id },
         columns.map(c => h('td', { key: c.label }, c.render(it, p => set(i, p)))),
