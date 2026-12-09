@@ -78,7 +78,13 @@ def main():
     import base64, hashlib
     inline = re.findall(r'<script>(.*?)</script>', head, flags=re.S) + [body_js]
     hashes = ' '.join("'sha256-" + base64.b64encode(hashlib.sha256(x.encode('utf-8')).digest()).decode() + "'" for x in inline)
-    head = head.replace("script-src 'unsafe-inline' https://unpkg.com", 'script-src ' + hashes + ' https://unpkg.com', 1)
+    # script-src is pinned to the four exact CDN paths the page loads (plus SRI on each tag), not the whole CDN
+    cdn = ' '.join('https://unpkg.com/' + p + '/' for p in ('react@18.3.1', 'react-dom@18.3.1', 'prop-types@15.8.1', 'recharts@2.12.7'))
+    for p in cdn.split(): assert p in head, 'template_head.html no longer loads ' + p + '; update the CSP pin in build.py'
+    marker = "script-src 'unsafe-inline' https://unpkg.com"
+    assert head.count(marker) == 1, 'CSP script-src marker not found exactly once in template_head.html'
+    head = head.replace(marker, 'script-src ' + hashes + ' ' + cdn, 1)
+    assert "'unsafe-inline'" not in head.split('</head>')[0].split('script-src')[1].split(';')[0], 'script-src still allows unsafe-inline'
     head = re.sub(r'<link rel="icon" href="[^"]*">', '<link rel="icon" href="data:image/svg+xml,' + quote(ICON_SVG, safe="/:=,'") + '">', head, count=1)
     html = head + '<script>' + body_js + '</script>\n</body>\n</html>\n'
     out = os.path.join(ROOT, 'dist', f'behavior-log-{version}.html')
